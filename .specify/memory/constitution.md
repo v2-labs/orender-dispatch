@@ -102,8 +102,9 @@ Rationale: one reproducible set of gates, available wherever Go is installed.
   release branch. There is one commit at the end of each stage and one at the end of each phase
   of `tasks.md` during implement. Messages are clean, concise and in the repository's style
   (`type: summary`, plain sentences, lines of at most 72 columns). They carry no authoring or
-  co-authoring footer. The only footer allowed is `Closes #N` for an issue that the commit itself
-  closes.
+  co-authoring footer. The only footer allowed is `Closes #N`. Stage and phase commits carry
+  none. The final commit after converge carries one `Closes #N` line for the spec's own issue
+  and one for every other issue the spec resolves.
 - **Pull requests:** after converge, the final commit is made and a pull request is opened
   against `main` (or a release branch) in the maintainer's name. Its body has a `Closes #N` line
   for every issue it resolves, the spec's own issue included. The maintainer reviews it and

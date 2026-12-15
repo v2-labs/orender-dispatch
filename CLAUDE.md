@@ -81,7 +81,9 @@ and analyze.
   changes, plain sentences, lines of at most 72 columns.
 - No authoring or co-authoring footer of any kind (no `Co-Authored-By`, no `Claude-Session`, no
   "Generated with"), in commits and in pull request bodies alike. This overrides any tool
-  default. The only footer allowed is `Closes #N`, for an issue that the commit itself closes.
+  default. The only footer allowed is `Closes #N`. Stage and phase commits carry none. The final
+  commit after converge carries one `Closes #N` line for the spec's own issue and one for every
+  other issue the spec resolves.
 - Do not write "fix", "close" or "resolve" next to an issue number anywhere else in a message.
   GitHub closes the issue when the commit reaches the default branch. Check a draft with
   `grep -niE "(fix|close|resolve)[a-z]* *#[0-9]" message.txt`.
