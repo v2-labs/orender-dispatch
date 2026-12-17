@@ -1,0 +1,1091 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/v2-labs/orender-dispatch/schemas/progress-events/1.0.0",
+  "title": "orender-dispatch progress event",
+  "description": "One line of the JSON Lines stream written by `orender-dispatch run --progress json`. Schema version 1.0.0. Each kind and state is its own branch with its own required fields. See contracts/progress-events.md.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/runEvent"
+    },
+    {
+      "$ref": "#/$defs/stepEvent"
+    },
+    {
+      "$ref": "#/$defs/taskEvent"
+    },
+    {
+      "$ref": "#/$defs/warningEvent"
+    }
+  ],
+  "$defs": {
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "nonNegativeInteger": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "positiveInteger": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "counts": {
+      "type": "object",
+      "required": [
+        "succeeded",
+        "failed",
+        "cancelled",
+        "skipped"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "succeeded": {
+          "$ref": "#/$defs/nonNegativeInteger"
+        },
+        "failed": {
+          "$ref": "#/$defs/nonNegativeInteger"
+        },
+        "cancelled": {
+          "$ref": "#/$defs/nonNegativeInteger"
+        },
+        "skipped": {
+          "$ref": "#/$defs/nonNegativeInteger"
+        }
+      }
+    },
+    "logs": {
+      "type": "object",
+      "required": [
+        "stdout",
+        "stderr"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "stdout": {
+          "type": "string"
+        },
+        "stderr": {
+          "type": "string"
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "required": [
+        "reason",
+        "exit_code",
+        "signal",
+        "launcher_exit_code",
+        "files",
+        "started",
+        "ended",
+        "duration_ms"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "enum": [
+            "ok",
+            "exit_1",
+            "exit_255",
+            "exit_nonzero",
+            "signal",
+            "timeout",
+            "missing_output",
+            "empty_output",
+            "openrender_not_found",
+            "launcher_not_found",
+            "config",
+            "cancelled",
+            "start_error"
+          ]
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "signal": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "launcher_exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "started": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "ended": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "duration_ms": {
+          "$ref": "#/$defs/nonNegativeInteger"
+        }
+      }
+    },
+    "runEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "state",
+            "bundle",
+            "resumed",
+            "processes",
+            "threads",
+            "tasks_total"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "run"
+            },
+            "state": {
+              "const": "started"
+            },
+            "bundle": {
+              "type": "string"
+            },
+            "resumed": {
+              "type": "boolean"
+            },
+            "processes": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "threads": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "tasks_total": {
+              "$ref": "#/$defs/nonNegativeInteger"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "state",
+            "counts",
+            "duration_ms",
+            "exit_code"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "run"
+            },
+            "state": {
+              "const": "succeeded"
+            },
+            "counts": {
+              "$ref": "#/$defs/counts"
+            },
+            "duration_ms": {
+              "$ref": "#/$defs/nonNegativeInteger"
+            },
+            "exit_code": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "state",
+            "counts",
+            "duration_ms",
+            "exit_code"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "run"
+            },
+            "state": {
+              "const": "failed"
+            },
+            "counts": {
+              "$ref": "#/$defs/counts"
+            },
+            "duration_ms": {
+              "$ref": "#/$defs/nonNegativeInteger"
+            },
+            "exit_code": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "state",
+            "counts",
+            "duration_ms",
+            "exit_code"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "run"
+            },
+            "state": {
+              "const": "cancelled"
+            },
+            "counts": {
+              "$ref": "#/$defs/counts"
+            },
+            "duration_ms": {
+              "$ref": "#/$defs/nonNegativeInteger"
+            },
+            "exit_code": {
+              "type": "integer"
+            }
+          }
+        }
+      ]
+    },
+    "stepEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "step",
+            "state",
+            "tasks_total"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "step"
+            },
+            "step": {
+              "type": "string"
+            },
+            "state": {
+              "const": "queued"
+            },
+            "tasks_total": {
+              "$ref": "#/$defs/nonNegativeInteger"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "step",
+            "state"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "step"
+            },
+            "step": {
+              "type": "string"
+            },
+            "state": {
+              "const": "started"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "step",
+            "state"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "step"
+            },
+            "step": {
+              "type": "string"
+            },
+            "state": {
+              "const": "succeeded"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "step",
+            "state",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "step"
+            },
+            "step": {
+              "type": "string"
+            },
+            "state": {
+              "const": "failed"
+            },
+            "reason": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "step",
+            "state",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "step"
+            },
+            "step": {
+              "type": "string"
+            },
+            "state": {
+              "const": "cancelled"
+            },
+            "reason": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "taskEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "step",
+            "task_id",
+            "frames",
+            "state"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "task"
+            },
+            "step": {
+              "type": "string"
+            },
+            "task_id": {
+              "type": "string"
+            },
+            "frames": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "state": {
+              "const": "queued"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "step",
+            "task_id",
+            "frames",
+            "state",
+            "attempt",
+            "max_attempts",
+            "logs"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "task"
+            },
+            "step": {
+              "type": "string"
+            },
+            "task_id": {
+              "type": "string"
+            },
+            "frames": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "state": {
+              "const": "started"
+            },
+            "attempt": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "max_attempts": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "logs": {
+              "$ref": "#/$defs/logs"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "step",
+            "task_id",
+            "frames",
+            "state",
+            "attempt",
+            "result",
+            "backoff_ms"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "task"
+            },
+            "step": {
+              "type": "string"
+            },
+            "task_id": {
+              "type": "string"
+            },
+            "frames": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "state": {
+              "const": "retried"
+            },
+            "attempt": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "result": {
+              "$ref": "#/$defs/result"
+            },
+            "backoff_ms": {
+              "$ref": "#/$defs/nonNegativeInteger"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "step",
+            "task_id",
+            "frames",
+            "state",
+            "attempt",
+            "result"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "task"
+            },
+            "step": {
+              "type": "string"
+            },
+            "task_id": {
+              "type": "string"
+            },
+            "frames": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "state": {
+              "const": "succeeded"
+            },
+            "attempt": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "result": {
+              "$ref": "#/$defs/result"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "step",
+            "task_id",
+            "frames",
+            "state",
+            "attempt",
+            "result"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "task"
+            },
+            "step": {
+              "type": "string"
+            },
+            "task_id": {
+              "type": "string"
+            },
+            "frames": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "state": {
+              "const": "failed"
+            },
+            "attempt": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "result": {
+              "$ref": "#/$defs/result"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "step",
+            "task_id",
+            "frames",
+            "state",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "task"
+            },
+            "step": {
+              "type": "string"
+            },
+            "task_id": {
+              "type": "string"
+            },
+            "frames": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "state": {
+              "const": "cancelled"
+            },
+            "attempt": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "result": {
+              "$ref": "#/$defs/result"
+            },
+            "reason": {
+              "enum": [
+                "dependency-failed",
+                "run-cancelled",
+                "user-cancelled"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "step",
+            "task_id",
+            "frames",
+            "state",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "task"
+            },
+            "step": {
+              "type": "string"
+            },
+            "task_id": {
+              "type": "string"
+            },
+            "frames": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "state": {
+              "const": "skipped"
+            },
+            "reason": {
+              "const": "outputs-match"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "version",
+            "seq",
+            "time",
+            "run_id",
+            "kind",
+            "step",
+            "task_id",
+            "frames",
+            "state",
+            "attempt",
+            "fraction"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "orender-dispatch.progress"
+            },
+            "version": {
+              "const": "1.0.0"
+            },
+            "seq": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "time": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "task"
+            },
+            "step": {
+              "type": "string"
+            },
+            "task_id": {
+              "type": "string"
+            },
+            "frames": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "state": {
+              "const": "progress"
+            },
+            "attempt": {
+              "$ref": "#/$defs/positiveInteger"
+            },
+            "fraction": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        }
+      ]
+    },
+    "warningEvent": {
+      "type": "object",
+      "required": [
+        "schema",
+        "version",
+        "seq",
+        "time",
+        "run_id",
+        "kind",
+        "code",
+        "message",
+        "details"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "orender-dispatch.progress"
+        },
+        "version": {
+          "const": "1.0.0"
+        },
+        "seq": {
+          "$ref": "#/$defs/positiveInteger"
+        },
+        "time": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "warning"
+        },
+        "code": {
+          "enum": [
+            "openrender_version_mismatch",
+            "windows_path_rule_ignored",
+            "oversubscribed"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
