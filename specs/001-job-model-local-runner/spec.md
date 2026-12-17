@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-17
 
-**Status**: Draft (open questions remain for the clarify stage)
+**Status**: Draft (clarified 2026-12-17)
 
 **Input**: User description: "Spec 001: job model (OpenJD), job bundle, path mapping and local runner" (GitHub issue v2-labs/orender-dispatch#1)
 
@@ -39,13 +39,34 @@ These are settled. They are not open questions and clarify does not reopen them.
 The task-launcher form (formerly Q12), the use of an existing runtime library for the runner
 (formerly Q3) and the implementation-language floor (formerly Q5) are settled by D1 to D3.
 
+## Clarifications
+
+### Session 2026-12-17
+
+- Q: Task granularity: one frame per task or `CHUNK[INT]` chunks? → A: One frame per task (an `INT` task parameter). No `CHUNK[INT]` in this spec; chunking may come in a later spec.
+- Q: Bundle layout: Deadline Cloud job bundle or a layout of our own? → A: An AWS Deadline Cloud job bundle from the start: `template.json`, `parameter_values.json` and an optional `asset_references.json` at its root.
+- Q: Default scene layout? → A: One RIB per frame plus shared archives. One RIB per sequence stays supported; the producer chooses.
+- Q: Which pre-steps? → A: Shader compilation (`oshader`) and texture baking (`otexmake`) only. A GI pre-pass is out of scope.
+- Q: How far does collect rewrite absolute paths? → A: Only in the RIB statements it understands (`ReadArchive`, `Option "searchpath"`, string parameters that name existing files). Anything else is left as written and `bundle verify` reports it.
+- Q: Worker `.orenderrc`? → A: The launcher ignores the worker's `$ORENDERHOME/.orenderrc` and passes the search paths explicitly.
+- Q: `RunProgram` and `DynamicLoad`? → A: A bundle that uses either is refused unless it is allowed explicitly per run.
+- Q: Default retries and timeout? → A: 2 retries (3 attempts) with back-off, and no timeout unless the user sets one; both overridable per run.
+- Q: Progress transport? → A: With `--progress json`, JSON Lines events go to stdout and human-readable text goes to stderr.
+- Q: Where may a `Display` write? → A: Every `Display` path lies under `output/`; the output `PATH` parameter names that directory; any other `Display` path fails the bundle check.
+- Q: No listening port? → A: Confirmed as a requirement: no subcommand opens a listening network port or runs a server or a daemon.
+- Q: How does the template find the launcher on a worker? → A: The template runs the launcher by name, `orender-dispatch`, found on each worker's `PATH`.
+- Q: Defaults of P and T? → A: Default T = 2 threads per process; default P = as many processes as fit under the core-count cap (floor(cores/2), at least 1); both overridable; P times T is capped by the core count unless overridden.
+- Q: Files under `output/` and the manifest? → A: The manifest records `output/` as a directory and lists none of its files; `bundle verify` ignores its contents; the run's state file records the rendered outputs and their checksums.
+- Q: openRender version differing from the manifest's? → A: One warning (in the run log and as a progress event); the run continues.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Assemble and verify a job bundle (Priority: P1)
 
 A producer (the Blender add-on, a script, a person) has RIB files and the assets they read. They
 ask the tool to collect them into one directory, a job bundle, that can be moved as a unit to
-shared storage or another machine. The bundle holds the OpenJD template, its parameter values, the
+shared storage or another machine. The bundle is laid out as an AWS Deadline Cloud job bundle and
+holds the OpenJD template, its parameter values, the
 scene, textures, shaders, an output directory and a manifest of every file with its size and
 SHA-256. Later, anyone can ask the tool to verify the bundle and learn whether any file is missing,
 changed or unreferenced, or whether any absolute path remains inside it.
@@ -62,16 +83,17 @@ Move the bundle to another directory and verify again: it still passes with no e
 
 1. **Given** RIB files and assets with relative references, **When** the user collects them into a
    bundle, **Then** the bundle holds `template.json`, `parameter_values.json`, `scene/`,
-   `textures/`, `shaders/`, `output/` and `manifest.json`, and the manifest lists every file with
-   relative path, size and SHA-256.
-2. **Given** a valid bundle, **When** one file is changed, one is deleted and an unlisted file is
+   `textures/`, `shaders/`, `output/` and `manifest.json` (and `asset_references.json` where one is
+   written), and the manifest lists every file outside `output/` with relative path, size and
+   SHA-256.
+2. **Given** a valid bundle, **When** one file is changed, one is deleted and an unlisted file outside `output/` is
    added, **Then** `bundle verify` reports the changed, the missing and the unreferenced file and
    exits with the invalid-bundle code.
 3. **Given** a bundle whose RIB names an absolute path outside any declared shared root, **When** it
    is verified, **Then** verification fails and names the file, the statement and the path.
 4. **Given** a sequence RIB without `FrameBegin` blocks, **When** the bundle check runs, **Then** it
-   refuses to split the sequence into per-frame or per-chunk tasks, with a reason.
-5. **Given** a RIB whose `Display` writes outside `output/` [NEEDS CLARIFICATION: Q13], **When** the
+   refuses to split the sequence into per-frame tasks, with a reason.
+5. **Given** a RIB whose `Display` writes outside `output/`, **When** the
    bundle is checked, **Then** the check fails and names the statement.
 6. **Given** a bundle moved to a different directory, **When** it is verified and run, **Then** it
    behaves identically, because every path inside it is relative to the bundle root.
@@ -83,7 +105,7 @@ Move the bundle to another directory and verify again: it still passes with no e
 A farm adapter author, or the add-on, needs one canonical description of a render job. The tool
 builds an Open Job Description template (`specificationVersion: jobtemplate-2023-09`) from a typed
 model: job parameters, optional pre-steps (shader compilation, texture baking), and one frame step
-whose tasks run `orender` through the task launcher. The tool validates the model before it writes
+whose tasks (one frame each) run `orender` through the task launcher. The tool validates the model before it writes
 the template, and the template it writes is accepted by `openjd check`.
 
 **Why this priority**: The template is the contract between this tool and every farm. If it is
@@ -102,10 +124,11 @@ models; where `openjd check` is installed, run it over every generated template.
 2. **Given** pre-steps for shader compilation and texture baking, **When** the template is
    generated, **Then** each is a step of its own and the frame step lists them in `dependsOn`.
 3. **Given** a frame range written as an OpenJD range (`a-b` or `a-b:s`), **When** it is converted
-   for `orender`, **Then** the result is `a:b` or `a:s:b` (the step sits in the middle) from one
+   for `orender` (the launcher does this for the sequence layout), **Then** the result is `a:b` or `a:s:b` (the step sits in the middle) from one
    function with its own tests, and an invalid or empty range is rejected with a reason.
-4. **Given** a chunked frame step [NEEDS CLARIFICATION: Q1], **When** the template is generated,
-   **Then** the chunk constraint is `CONTIGUOUS` and a NONCONTIGUOUS chunk is never emitted.
+4. **Given** a frame step, **When** the template is generated, **Then** its task parameter is a
+   single `INT` frame per task, and no `CHUNK[INT]` parameter or `TASK_CHUNKING` extension appears in
+   the template.
 5. **Given** a model that violates a rule (an unknown parameter reference, a dependency cycle, a
    duplicate step name, a step with no script, a range that is not an integer range), **When** it is
    validated, **Then** the validator returns an error that names the offending element.
@@ -118,7 +141,8 @@ models; where `openjd check` is installed, run it over every generated template.
 ### User Story 3 - Run a bundle on the local machine (Priority: P1)
 
 A user runs `orender-dispatch run <bundle>`. The tool runs the pre-steps first, then renders the
-frames with bounded concurrency (P processes times T threads), each task through the task launcher.
+frames with bounded concurrency (P processes times T threads), each task (one frame) through the
+task launcher.
 A task succeeds only if `orender` exited 0 and every expected output file of the task's frames
 exists and is non-empty. The user ends with the images in the bundle's output directory.
 
@@ -134,18 +158,18 @@ stub `orender` that exits 0, 1 or 255, omits outputs, hangs or dies by a signal.
 
 1. **Given** a bundle with pre-steps and a frame step, **When** it runs, **Then** no frame task
    starts before every pre-step task has succeeded.
-2. **Given** P = 2 and T = 2 [NEEDS CLARIFICATION: Q16 for the defaults], **When** the frame step
-   runs, **Then** at most 2 `orender` processes run at once, each with `-t:2`, and `-P` and `-s` are
-   never passed.
+2. **Given** P = 2 and T = 2, **When** the frame step runs, **Then** at most 2 `orender` processes
+   run at once, each with `-t:2`, and `-P` and `-s` are never passed. **Given** no P and no T on a
+   machine of C cores, **Then** T is 2 and P is max(1, floor(C/2)).
 3. **Given** an `orender` that exits 0 but wrote no output for one frame, **When** the task ends,
    **Then** the task fails with the reason "missing output" naming the frame and the file.
 4. **Given** an `orender` that exits 255, exits 1, dies by a signal or exceeds the timeout, **When**
    the task ends, **Then** the task fails with a reason that distinguishes the four cases.
 5. **Given** a task running, **When** the user cancels the run, **Then** the task's process group
    receives SIGTERM and, after the grace period, SIGKILL.
-6. **Given** the installed `orender` and a bundle whose manifest names an openRender version
-   [NEEDS CLARIFICATION: Q18], **When** the versions differ, **Then** the tool reports the
-   difference.
+6. **Given** the installed `orender` and a bundle whose manifest names an openRender version,
+   **When** the versions differ, **Then** the tool reports the difference as one warning (in the run
+   log and as a progress event) and the run continues.
 7. **Given** the 10-frame example bundle, **When** it renders through the runner at P times T at
    most 4, **Then** every image equals, pixel by pixel, the same frame rendered directly by
    `orender`, at the same and at a different `-t`.
@@ -168,10 +192,11 @@ resume, and confirm that exactly the unfinished tasks and the changed task are r
 
 **Acceptance Scenarios**:
 
-1. **Given** a task that fails once and then succeeds, **When** the retry policy allows a retry
-   [NEEDS CLARIFICATION: Q10], **Then** the task succeeds on attempt 2 and the run log and the
-   events show both attempts with a back-off between them.
-2. **Given** a task that fails on every attempt, **When** the attempts are exhausted, **Then** the
+1. **Given** a task that fails once and then succeeds, **When** the default retry policy (2 retries,
+   3 attempts) applies, **Then** the task succeeds on attempt 2 and the run log and the events show
+   both attempts with a back-off between them.
+2. **Given** a task that fails on every attempt, **When** the 3 attempts (or the count the user set)
+   are exhausted, **Then** the
    task is failed, the run continues with the other independent tasks, and the run's exit status is
    the failed-run code.
 3. **Given** an interrupted run, **When** the run is resumed, **Then** tasks recorded as done with
@@ -198,8 +223,9 @@ line against the published schema; run without the option and confirm human-read
 
 **Acceptance Scenarios**:
 
-1. **Given** `--progress json` [NEEDS CLARIFICATION: Q11], **When** a run completes, **Then** every
-   event validates against the published schema and carries the schema version.
+1. **Given** `--progress json`, **When** a run completes, **Then** every JSON Lines event on stdout
+   validates against the published schema and carries the schema version, and the human-readable
+   text goes to stderr only.
 2. **Given** a failing task, **When** its events are read, **Then** they carry the frame numbers,
    the attempt number, the exit code or signal, the reason and the timings.
 3. **Given** an installed `orender` that reports JSON progress (openRender Spec 067, found through
@@ -215,7 +241,7 @@ line against the published schema; run without the option and confirm human-read
 
 A bundle is code: RIB can name `RunProgram` and `DynamicLoad`, which run programs and load shared
 objects on every worker. The collection step flags every such use in the manifest, and the local
-runner refuses a flagged bundle unless the user has allowed it.
+runner refuses a flagged bundle unless the user has allowed it explicitly for that run.
 
 **Why this priority**: It protects the user's machine from a bundle they did not write, and the rule
 must exist before any farm runs a bundle on shared workers.
@@ -226,7 +252,7 @@ must exist before any farm runs a bundle on shared workers.
 **Acceptance Scenarios**:
 
 1. **Given** a bundle whose manifest flags a `RunProgram` or `DynamicLoad`, **When** it is run
-   without permission [NEEDS CLARIFICATION: Q9], **Then** the run is refused before any process
+   without the explicit per-run permission, **Then** the run is refused before any process
    starts, with a message naming the flagged statements.
 2. **Given** any command the tool starts, **When** it starts, **Then** it is started as an argument
    vector, never through a shell.
@@ -266,7 +292,7 @@ separator), and a local run of a bundle addressed through a mapped path.
 - An unknown option reaching `orender`: it is only a warning with exit 0; the launcher builds a
   closed argument set so none is ever passed, and the success rule still needs the outputs.
 - A frame list with gaps or steps (`1-20:2`): outputs expected only for the listed frames.
-- A chunk whose frames are not consecutive: refused, never emitted (one `-f` cannot express it).
+- A producer asks for chunked tasks: not supported in this spec; every task is one frame.
 - A bundle root or output path containing spaces, non-ASCII characters or a trailing separator:
   handled without a shell, so no quoting is involved.
 - Two tasks writing the same output file: the bundle check reports the collision.
@@ -275,7 +301,15 @@ separator), and a local run of a bundle addressed through a mapped path.
 - Disk full or output not writable: the task fails with the underlying reason and is retried
   according to the retry policy.
 - The user cancels while a pre-step runs: no frame task starts, and the run ends as cancelled.
-- A worker's own `$ORENDERHOME/.orenderrc` changes search paths [NEEDS CLARIFICATION: Q8].
+- A worker's own `$ORENDERHOME/.orenderrc` changes search paths: the launcher ignores it and passes
+  the search paths explicitly, so the render is unchanged.
+- `orender-dispatch` is not on a worker's `PATH`: the task fails with a "command not found"
+  reason; the tool does not search elsewhere.
+- The installed openRender differs from the manifest's version: one warning, the run continues.
+- A bundle flags `RunProgram` or `DynamicLoad` and no permission was given: refused before any
+  process starts.
+- An absolute path in a RIB statement the collect step does not understand: left as written, and
+  `bundle verify` reports it.
 - Output files of an earlier run exist before a new run starts: a task is judged by outputs that
   exist after its own attempt, so a stale file must not turn a failed attempt into a success.
 - `orender` is not found through the option, `ORENDERHOME` or `PATH`: the run fails before any task
@@ -299,17 +333,16 @@ separator), and a local run of a bundle addressed through a mapped path.
   openRender executable or install root.
 - **FR-004**: A job MUST have zero or more pre-steps and exactly one frame step. Every pre-step MUST
   be a step of its own, and the frame step MUST depend on them through `dependsOn`.
-- **FR-005**: The pre-steps MUST include shader compilation (`oshader`) and texture baking
-  (`otexmake`), and MAY include a pass that writes a GI cache or photon map that the frames read
-  [NEEDS CLARIFICATION: Q6; recommended: shader compilation and texture baking only].
-- **FR-006**: The frame step's task parameter MUST be the frame range, as one `INT` frame per task
-  [NEEDS CLARIFICATION: Q1; recommended: one frame per task] or as a `CHUNK[INT]` with
-  `rangeConstraint: CONTIGUOUS` (the `TASK_CHUNKING` extension). The tool MUST NOT emit a
-  NONCONTIGUOUS chunk.
+- **FR-005**: The pre-steps MUST be shader compilation (`oshader`) and texture baking
+  (`otexmake`), and MUST NOT include a pass that writes a GI cache or photon map that the frames read (out of
+  scope).
+- **FR-006**: The frame step's task parameter MUST be the frame range, as one `INT` frame per task.
+  The tool MUST NOT emit a `CHUNK[INT]` parameter or the `TASK_CHUNKING` extension.
 - **FR-007**: The tool MUST convert an OpenJD range (`a-b`, `a-b:s`) into `orender`'s `-f` syntax
   (`a:b`, `a:s:b`) through one function, and MUST reject an invalid, empty or non-integer range with
-  a reason. Single frames, ranges, steps and chunk boundaries MUST each have table-driven tests with
-  hand-written expectations.
+  a reason. The launcher uses it to convert a frame range for the one-RIB-per-sequence layout.
+  Single frames, ranges and stepped ranges MUST each have table-driven tests with hand-written
+  expectations.
 - **FR-008**: The tool MUST validate a job model before it writes a template and MUST return an
   error that names the offending element for each violated rule.
 - **FR-009**: Serialising a template and decoding it again MUST give an equal model (round trip).
@@ -322,17 +355,18 @@ separator), and a local run of a bundle addressed through a mapped path.
 **Task launcher**
 
 - **FR-012**: Every task MUST run the task launcher, a subcommand of the tool's own binary (D3,
-  `launch`, name final at plan) installed on every worker [NEEDS CLARIFICATION: Q15 for how the
-  template finds that binary on a worker]. It MUST be the single place that turns a task into an
+  `launch`, name final at plan) installed on every worker. The template MUST run it by name, `orender-dispatch`, found through each
+  worker's `PATH`. The launcher MUST be the single place that turns a task into an
   `orender` run, and every farm adapter MUST reuse it.
 - **FR-013**: The launcher MUST change to the mapped bundle root as its working directory, because
   OpenJD has no working-directory field.
 - **FR-014**: The launcher MUST set `SHADERS`, `TEXTURES` and `RIBS` to directories inside the
-  bundle, and MUST keep a worker's `.orenderrc` out of the run or use it, per the answer to Q8
-  [NEEDS CLARIFICATION: Q8; recommended: ignore it and pass the search paths explicitly].
-- **FR-015**: The launcher MUST convert the task's frame or chunk into `orender`'s arguments for the
-  bundle's scene layout: for one RIB per frame, the frame's file name (or a chunk's file names in
-  order) and no `-f`; for one RIB per sequence, `-f` for the frame or chunk.
+  bundle, and MUST ignore the worker's `$ORENDERHOME/.orenderrc` and pass the search
+  paths explicitly. A test with a worker `.orenderrc` that sets other search paths MUST give the
+  same render as one without it.
+- **FR-015**: The launcher MUST convert the task's frame into `orender`'s arguments for the bundle's
+  scene layout: for one RIB per frame, the frame's file name and no `-f`; for one RIB per sequence,
+  `-f` for the frame.
 - **FR-016**: The launcher MUST run `orender` with `-t:N`, where N is the threads-per-task
   parameter, and MUST NOT pass `-P` or `-s`.
 - **FR-017**: The launcher MUST check that every expected output file of the task's frames exists
@@ -346,25 +380,27 @@ separator), and a local run of a bundle addressed through a mapped path.
 
 **Job bundle**
 
-- **FR-020**: A bundle MUST be one directory movable as a unit, holding `template.json` and
-  `parameter_values.json`, named and laid out as an AWS Deadline Cloud job bundle so that spec 002
-  can submit it as is [NEEDS CLARIFICATION: Q2; recommended: Deadline Cloud layout from the start].
+- **FR-020**: A bundle MUST be one directory movable as a unit, holding `template.json`, `parameter_values.json` and, optionally,
+  `asset_references.json` at its root, named and laid out as an AWS Deadline Cloud job bundle so
+  that spec 002 can submit it as is.
 - **FR-021**: A bundle MUST hold `scene/` with the RIB and the archives it reads, in one of two
   layouts, and the manifest MUST record which: one RIB per frame, named by a pattern whose
   zero-padding is recorded in the manifest (for example `frame.####.rib`), or one RIB per sequence
-  with `FrameBegin`/`FrameEnd` blocks. The default layout is [NEEDS CLARIFICATION: Q4;
-  recommended: one RIB per frame plus shared archives]. Both layouts MUST be supported.
+  with `FrameBegin`/`FrameEnd` blocks. The default layout is one RIB per frame plus shared archives. Both layouts
+  MUST be supported, and the producer chooses.
 - **FR-022**: The bundle check MUST refuse to split a sequence RIB that has no `FrameBegin`,
   because `-f` acts only at `FrameBegin`.
 - **FR-023**: A bundle MUST hold `textures/`, `shaders/` (sources and optionally compiled objects)
   and any other file the scene reads, and an `output/` directory that the RIB's `Display`
   statements write to, relative to the bundle root. The output `PATH` parameter MUST name this
-  directory. A `Display` path outside it MUST fail the bundle check [NEEDS CLARIFICATION: Q13;
-  recommended: every `Display` writes under `output/`].
-- **FR-024**: The manifest (`manifest.json`) MUST record every file with relative path, size and
-  SHA-256, the openRender version the bundle was written for, the scene layout, the frame list, each
+  directory. Every `Display` path MUST lie under it, and any other `Display` path MUST
+  fail the bundle check, naming the statement.
+- **FR-024**: The manifest (`manifest.json`) MUST record every file outside `output/` with relative
+  path, size and SHA-256, the openRender version the bundle was written for, the scene layout, the frame list, each
   frame's expected output files, and a flag for every `RunProgram` or `DynamicLoad` the scene uses.
-  Whether the files written under `output/` are listed is [NEEDS CLARIFICATION: Q17].
+  It MUST record `output/` as a directory and MUST NOT list any file under it;
+  `bundle verify` MUST ignore the contents of `output/`. The run state records the rendered
+  outputs and their checksums (FR-039).
 - **FR-025**: Every path inside the bundle (RIB, template, manifest) MUST be relative to the bundle
   root.
 - **FR-026**: `bundle verify` MUST check every checksum and MUST report all missing, changed and
@@ -372,11 +408,11 @@ separator), and a local run of a bundle addressed through a mapped path.
   a declared shared root.
 - **FR-027**: The tool MUST NOT write RIB itself. A bundle is assembled from RIB and assets that a
   producer supplies, through a collection step that copies referenced files in and rewrites
-  absolute references to relative ones. The scope of the rewriting is [NEEDS CLARIFICATION: Q7;
-  recommended: only in the RIB statements the tool understands].
+  absolute references to relative ones only in the RIB statements it understands (`ReadArchive`,
+  `Option "searchpath"`, and string parameters that name existing files). It MUST leave any other
+  absolute path as written, and `bundle verify` MUST report it (FR-026).
 - **FR-028**: A mismatch between the installed openRender's version and the manifest's version MUST
-  be handled as [NEEDS CLARIFICATION: Q18; recommended: a warning]. The tool MUST report the
-  difference.
+  be reported as one warning, in the run log and as a progress event, and the run MUST continue.
 
 **Path mapping**
 
@@ -394,10 +430,12 @@ separator), and a local run of a bundle addressed through a mapped path.
 - **FR-033**: `orender-dispatch run <bundle>` MUST build a frame queue in dependency order, pre-steps
   first, and MUST NOT start a task before the steps it depends on have succeeded.
 - **FR-034**: The runner MUST bound concurrency to P processes times T threads, with P times T capped
-  by the machine's core count unless the user overrides it. The defaults are [NEEDS CLARIFICATION:
-  Q16]. It MUST NOT use `-P` or `-s`.
-- **FR-035**: The runner MUST run each task through the launcher under a timeout. The default retries
-  and timeout are [NEEDS CLARIFICATION: Q10; recommended: 2 retries and no timeout unless set].
+  by the machine's core count unless the user overrides it. The default T is 2 threads per process;
+  the default P is as many processes as fit under the cap, floor(cores/T) (floor(cores/2) with the
+  default T), and at least 1. The user MUST be able to override both. It MUST NOT use `-P` or `-s`.
+- **FR-035**: The runner MUST run each task through the launcher under a timeout. The default is 2
+  retries (3 attempts) with back-off and no timeout; the user MUST be able to override the retry
+  count and set a timeout per run.
 - **FR-036**: The runner MUST cancel a task with SIGTERM to its process group and SIGKILL after a
   grace period (OpenJD `NOTIFY_THEN_TERMINATE` semantics), on timeout and on user cancellation.
 - **FR-037**: A task MUST succeed only with exit status 0 and every expected output file of its
@@ -412,15 +450,14 @@ separator), and a local run of a bundle addressed through a mapped path.
 - **FR-040**: The runner MUST write one log file per task attempt, with standard output and standard
   error kept apart, and a run log.
 - **FR-041**: The runner MUST emit human-readable output by default and, with `--progress json`,
-  JSON Lines events (run, step and task; queued, started, retried, succeeded, failed, cancelled)
-  with frame numbers, attempts, exit codes and timings. The transport is [NEEDS CLARIFICATION: Q11;
-  recommended: JSON Lines on stdout].
+  JSON Lines events (run, step and task; queued, started, retried, succeeded, failed, cancelled,
+  and a warning event) with frame numbers, attempts, exit codes and timings. The events MUST go to
+  stdout and the human-readable text to stderr.
 - **FR-042**: The event schema MUST be versioned and documented, and each event MUST carry the
   version. Until openRender Spec 067 lands, a task's progress MUST be its state transitions only.
   When the installed `orender` reports 067's JSON progress through its capability report, the runner
   MUST forward the per-frame progress inside its own events without changing their schema.
-- **FR-043**: No subcommand may listen on a network port or run as a server or daemon
-  [NEEDS CLARIFICATION: Q14; recommended: confirm].
+- **FR-043**: No subcommand MAY listen on a network port or run as a server or daemon.
 
 **Command line, platforms, security**
 
@@ -434,8 +471,8 @@ separator), and a local run of a bundle addressed through a mapped path.
   Linux x64 and Linux arm64. It MUST NOT bundle openRender and MUST check the installed version
   against the manifest (FR-028).
 - **FR-047**: The manifest MUST flag every `RunProgram` or `DynamicLoad` that the scene uses, and the
-  local runner MUST refuse a flagged bundle unless the user has allowed it [NEEDS CLARIFICATION:
-  Q9; recommended: refused unless allowed per run].
+  local runner MUST refuse a flagged bundle, before any process starts, unless the user has allowed
+  it explicitly for that run.
 - **FR-048**: The tool MUST NOT run a shell; every command it starts MUST be an argument vector.
 
 **Tests**
@@ -463,13 +500,14 @@ separator), and a local run of a bundle addressed through a mapped path.
 - **Step**: a named unit of work with a script, optional dependencies on other steps, and an
   optional parameter space. Pre-steps and the frame step are steps.
 - **Task**: one execution of a step for one value of its parameter space; for the frame step, one
-  frame or one contiguous chunk of frames.
+  frame.
 - **Parameter**: a named, typed job input (`PATH`, `INT`, and so on) with its data-flow direction
   where it is a path.
 - **Environment**: the environment variables and setup a step or the job needs on a worker.
-- **Job bundle**: one directory holding the template, parameter values, scene, textures, shaders,
-  output directory and manifest.
-- **Manifest**: the record of every bundle file (relative path, size, SHA-256), the openRender
+- **Job bundle**: one directory, laid out as an AWS Deadline Cloud job bundle, holding the template,
+  parameter values, scene, textures, shaders, output directory and manifest.
+- **Manifest**: the record of every bundle file outside `output/` (relative path, size, SHA-256;
+  `output/` is recorded as a directory only), the openRender
   version, the scene layout, the frame list, each frame's expected outputs, and the flags for
   `RunProgram` and `DynamicLoad`.
 - **Path-mapping rule**: `source_path_format`, `source_path` and `destination_path`, applied to
@@ -488,7 +526,7 @@ separator), and a local run of a bundle addressed through a mapped path.
   `openjd check` is installed, 100% are accepted by it; where it is absent, the skip reason is
   printed.
 - **SC-002**: The range conversion gives the hand-written result for every case of its table (single
-  frame, range, stepped range, chunk boundaries) and rejects 100% of the invalid inputs in the
+  frame, range, stepped range) and rejects 100% of the invalid inputs in the
   table, each with a reason.
 - **SC-003**: A 10-frame bundle built from an openRender example scene renders through the local
   runner at P times T at most 4, and all 10 images equal, pixel by pixel after decoding, the same
@@ -506,7 +544,7 @@ separator), and a local run of a bundle addressed through a mapped path.
   and P times T never exceeds the core-count cap unless the user overrides it.
 - **SC-009**: A bundle moved to a different directory verifies and renders without any edit.
 - **SC-010**: A bundle that flags `RunProgram` or `DynamicLoad` starts 0 processes when it is run
-  without permission.
+  without the explicit per-run permission.
 - **SC-011**: The tool builds as one statically linked binary without cgo for each of macOS arm64,
   Linux x64 and Linux arm64, and the unit and stub-runner test suites pass on macOS arm64 and Linux
   x64 with 0 tests needing the network and 0 calls to `git`.
@@ -539,70 +577,6 @@ separator), and a local run of a bundle addressed through a mapped path.
 - `orender -P` and `-s` network rendering.
 - Windows.
 - A GUI.
-- A server or daemon of any kind, including any listening network port [NEEDS CLARIFICATION: Q14].
-
-## Open questions for clarify
-
-Questions Q3, Q5 and Q12 of issue #1 are settled by D1 to D3. Each question below keeps the
-recommended option first. Requirements above are written with the recommended option and carry the
-marker until the maintainer answers.
-
-- **Q1. Task granularity.** (A, recommended) one frame per task: simplest retry and resume, one
-  output set per task. (B) `CHUNK[INT]` chunks, CONTIGUOUS only: fewer, longer tasks, less
-  per-task start-up cost, but a retry redoes the whole chunk and a chunk-capable farm is needed.
-- **Q2. Bundle layout.** (A, recommended) lay the bundle out as an AWS Deadline Cloud job bundle
-  from the start (`template.json`, `parameter_values.json`): spec 002 submits it as is. (B) a layout
-  of our own with an export step: free layout, but spec 002 needs a conversion.
-- **Q4. Scene layout default.** (A, recommended) one RIB per frame plus shared archives: a task
-  parses only its own frames. (B) one RIB per sequence: one file to write, but `-f` still parses
-  the whole stream, so each task pays the parse cost of every frame. The bundle supports both either
-  way.
-- **Q6. Pre-steps.** (A, recommended) shader compilation and texture baking only. (B) also a GI
-  pre-pass writing a cache or photon map the frames read: frames then depend on one shared file and
-  one more step type.
-- **Q7. Absolute-path rewriting in collect.** (A, recommended) rewrite only in the RIB statements
-  the tool understands: robust references, but a path in an unknown statement stays and fails
-  `bundle verify`. (B) leave the RIB untouched and require a relative-path producer: simpler tool,
-  more burden on every producer.
-- **Q8. Worker `.orenderrc`.** (A, recommended) ignore it and pass search paths explicitly:
-  reproducible runs, but a worker's own site settings do not apply. (B) use it: site settings
-  apply, but two workers can render the same bundle differently.
-- **Q9. `RunProgram` and `DynamicLoad`.** (A, recommended) refused unless allowed per run: a safe
-  default and a deliberate opt-in. (B) always refused: safest, but some scenes cannot render.
-  (C) always allowed: no friction, but a bundle runs code on every worker unchecked.
-- **Q10. Default retries and timeout.** (A, recommended) 2 retries and no timeout unless set: a
-  transient failure is absorbed and a legitimately long frame is never killed. (B) other values:
-  tell us which.
-- **Q11. Progress transport.** (A, recommended) JSON Lines on stdout: the add-on reads its child's
-  pipe. (B) a file the add-on tails: survives a closed pipe, but needs a path and polling.
-- **Q13. Output rule.** (A, recommended) every `Display` writes under `output/` and the output
-  parameter names that directory: one mapped, downloadable directory. (B) the output parameter
-  points anywhere and collect rewrites `Display` names: more freedom, but collect must rewrite
-  statements.
-- **Q14. No listening port.** (A, recommended) confirm that no subcommand listens on a network port
-  and that there is no server or daemon, so the AGPL remote-interaction clause never applies to an
-  unmodified local run. (B) allow an optional listening mode: a later feature, with its own
-  licence consequences.
-- **Q15 (new). How the template finds the launcher on a worker.** The launcher is the tool's own
-  binary on every worker (D3), but D3 does not say how the template names it. (A, recommended) the
-  template runs `orender-dispatch` by name, found through the worker's `PATH`: simple, and the
-  worker's own install decides the version. (B) a job parameter holds the full path of the binary:
-  explicit, but one more parameter to map. (C) a fixed absolute install path: nothing to
-  configure, but one location on every platform.
-- **Q16 (new). Defaults of P and T for a local run.** The description caps P times T by the core
-  count but gives no values when the user passes none. (A, recommended) derive them from the core
-  count: T defaults to a small fixed value and P to as many processes as fit under the cap; the
-  user can override both. (B) default to P = 1 and T = all cores: one frame at a time, the fewest
-  moving parts. (C) require the user to pass both: no surprise, more typing. Which fixed value T
-  takes in (A) is part of the answer.
-- **Q17 (new). Files under `output/` and the manifest.** A render writes into `output/` after the
-  manifest is made, so listing those files would make `bundle verify` report them as changed or
-  unreferenced. (A, recommended) the manifest records `output/` as a directory and lists none of its
-  files, and `bundle verify` ignores its contents (the run state records the outputs). (B) the
-  manifest lists them after a run and verify checks them: one place for all checksums, but a
-  bundle changes meaning after it is rendered.
-- **Q18 (new). openRender version mismatch.** The manifest records the version the bundle was
-  written for and the tool checks the installed one. (A, recommended) report the difference as a
-  warning and run: a patch release rarely changes a render, and the user decides. (B) refuse to run
-  on any difference: strict reproducibility, but every upgrade blocks every old bundle. (C) refuse
-  only when the major or minor version differs.
+- A server or daemon of any kind, including any listening network port.
+- A GI pre-pass (writing an irradiance cache or photon map that the frames read).
+- Chunked tasks (`CHUNK[INT]`, `TASK_CHUNKING`); a later spec may add them.
