@@ -60,8 +60,8 @@ P-n. The maintainer decided every P-n on 2026-12-17 (the table at the top of [pl
   directory. It holds a few hundred bytes.
 
 **The file's content: exactly these six lines, in this order** (bundle directories relative to the
-bundle root, which is the working directory; install directories absolute and present only when
-they exist):
+bundle root, which is the working directory; install directories absolute; `textures`, `ribs` and
+`procedurals` are written even when absent, P-27):
 
 ```text
 Option "searchpath" "shader"     ["generated/shaders:shaders:<install shaders>"]

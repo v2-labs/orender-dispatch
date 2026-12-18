@@ -102,7 +102,7 @@ number or an integer string, as OpenJD allows.
 
 ## 2. Frame ranges (`internal/framerange`)
 
-- `List` is the sorted, de-duplicated `[]int` an OpenJD `IntRangeExpr` expands to.
+- `List` is the sorted `[]int` an OpenJD `IntRangeExpr` expands to. Elements of the expression must not overlap (OpenJD, R5): an overlap is a parse error.
 - `Parse(expr string) (List, error)` accepts the OpenJD grammar of R5 (subset of P-17). An error
   names the offending element.
 - `Canonical(List) string` gives the shortest OpenJD form, for example `1-9:2`.
@@ -240,7 +240,7 @@ Manifest rules:
 ### Options
 
 `Options{Processes, Threads int; Oversubscribe bool; Retries int; Timeout time.Duration;
-Grace time.Duration; AllowRunProgram, AllowDynamicLoad bool; PathMapping *pathmap.Rules;
+Grace time.Duration; AllowRunProgram, AllowDynamicLoad, AllowNativeCode bool; PathMapping *pathmap.Rules;
 ParamOverrides map[string]string; RunDir string; Restart bool; Progress json|human}`.
 
 Rules:

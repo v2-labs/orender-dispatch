@@ -13,7 +13,7 @@ Anything else is a decode error naming its JSON path, so a round trip never lose
 |---|---|---|
 | `specificationVersion` | `jobtemplate-2023-09` only | yes |
 | `$schema` | accepted and dropped on decode | no |
-| `extensions` | **not supported**: a decode error | never (FR-006) |
+| `extensions` | not supported. It decodes into the model, so that `Validate` reports rule `chunking` for `TASK_CHUNKING` (and for a `CHUNK[INT]` task parameter) with its JSON path | never (FR-006) |
 | `name`, `description` | yes | yes |
 | `parameterDefinitions` | `STRING`, `INT`, `FLOAT`, `PATH` with `default`, `allowedValues`, `minValue`, `maxValue`, `minLength`, `maxLength`, `objectType`, `dataFlow`, `description` | yes |
 | `userInterface` | not supported | no |

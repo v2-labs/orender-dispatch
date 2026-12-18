@@ -102,6 +102,8 @@ of research R4.
 - **What it copies.** A file a statement names (an archive, a texture, a shader source given with
   `--shader`, a file named by a string parameter) is copied into `scene/`, `textures/` or
   `shaders/`.
+- **Name collisions.** Two referenced files that would land on the same bundle path (the same base
+  name in the same target directory) make collect fail with an error that names both sources.
 - **What it rewrites.** It rewrites the reference to the copy's relative path in exactly these
   places:
   - the name of a `ReadArchive`;
