@@ -165,13 +165,17 @@ The format is specified in [contracts/bundle-format.md](contracts/bundle-format.
 | `procedurals` | []ProceduralFlag | Every `RunProgram`/`DynamicLoad` use (FR-047). |
 | `native` | []NativeFlag | Every piece of native code the bundle carries (FR-053, P-25). |
 | `shared_roots` | []string | Absolute roots whose paths `bundle verify` accepts (FR-026). |
-| `presteps.shaders` | []ShaderJob | `{source, output, format: rslo\|slo, includes []string}`. |
-| `presteps.textures` | []TextureJob | `{input, output, mode, options []string}`; `mode` is `texture`, `shadow`, `envlatl` or `envcube`. |
+| `presteps.shaders` | []ShaderJob | `{source, output, format: rslo\|slo, includes []string}`. `source` is a path relative to `shaders/` (the launcher passes `shaders/<source>`); `output` is the object's file name, written to `generated/shaders/<output>`; `format` is `rslo` or `slo`; `includes` lists the headers collect copied for this shader, sorted, each a bundle-relative path under `shaders/` that is also a `files` entry (FR-054). |
+| `presteps.textures` | []TextureJob | `{input, output, mode, options []string}`; `input` is a path relative to `textures/` (the launcher passes `textures/<input>`); `output` is the baked file's name, written to `generated/textures/<output>`; `mode` is `texture`, `shadow`, `envlatl` or `envcube`; `options` are the `otexmake` arguments from collect's `--texture-option` (FR-054), never empty strings. |
 
-- `FileEntry{path, size, sha256}`. The path is relative, slash-separated, NFC-normalised, with no
-  `..`, no `:` and no control characters. Entries are sorted by path.
+- `FileEntry{path, size, sha256}`. The path is relative, slash-separated and valid UTF-8, with no
+  `..` component, no `:` and no control characters. Paths are compared byte for byte; the tool does
+  not normalise Unicode (A-1: Principle I leaves no normalisation table), so a file system that
+  decomposes names can make a path read as `missing` on another host. Entries are sorted by path.
 - `ProceduralFlag{kind: RunProgram|DynamicLoad, file, line, statement}`.
-- `NativeFlag{path, kind: mach-o|elf|library-name|display-type, statement}`.
+- `NativeFlag{path, kind: mach-o|elf|library-name|display-type, statement}`. `path` is the
+  bundle-relative path of the flagged file for the file kinds, and of the RIB that holds the
+  `Display` for `display-type`.
   - `mach-o` and `elf` are found by the file's magic number.
   - `library-name` is a file named `*.so`, `*.dylib` or `*.dsply`.
   - `display-type` is a `Display` whose type is not standard. `statement` gives its RIB file and
@@ -192,13 +196,24 @@ Manifest rules:
 ### Verification report
 
 `Report{Missing, Changed, Unreferenced []string; AbsolutePaths []AbsolutePath; RuleViolations
-[]Violation; TemplateErrors []jobmodel.ValidationError}`:
+[]Violation; TemplateErrors []jobmodel.ValidationError; Procedurals []ProceduralFlag; Native
+[]NativeFlag; Notes []Violation}`:
 
 - `AbsolutePath{file, line, statement, path}`.
 - `Violation{rule, file, line, statement, message}`. Its `rule` is one of the rule ids in
   [contracts/bundle-format.md](contracts/bundle-format.md) ("Verification rules") other than
   `missing`, `changed`, `unreferenced`, `absolute-path` and `template`, which have their own lists.
-- `Valid()` is true when every list is empty.
+- `Procedurals` and `Native` are the flags **recomputed** from the RIB scan and the bundle's files
+  (A-2), whatever the manifest says. They are information, not failures.
+- `Notes` holds the non-failing findings. Today it holds one rule, `flags-divergence`: the
+  recomputed flags differ from the manifest's `procedurals` or `native` (an entry missing from the
+  manifest, or one the files no longer justify). `run` refuses on the union of the manifest's flags
+  and `Procedurals`/`Native`.
+- `Valid()` is true when `Missing`, `Changed`, `Unreferenced`, `AbsolutePaths`, `RuleViolations`
+  and `TemplateErrors` are empty. `Procedurals`, `Native` and `Notes` never make it false.
+- `Verify` takes the install as an input: `nil` means "no install", and the display-type flags then
+  use the built-in list (P-28). The bundle check inside `run` (preflight step 2) passes `nil`; the
+  `bundle verify` subcommand passes the install it finds.
 - `bundle verify` gathers all of them in one pass (FR-026, SC-006).
 
 ## 5. openRender installation (`internal/openrender`)
@@ -234,6 +249,11 @@ Manifest rules:
   - `Kind` is one of `ok`, `exit-1`, `exit-255`, `exit-other`, `signal`, `missing-output`,
     `empty-output`, `not-found` (not found or incomplete, exit 20), `config` and `cancelled`.
   - It maps to the launcher's exit code ([contracts/launcher.md](contracts/launcher.md)).
+  - **Two vocabularies, on purpose.** `Outcome.Kind` is the launcher's (hyphens: `exit-1`,
+    `missing-output`). The runner's result `reason` and the event field `result.reason` are the
+    runner's (underscores: `exit_1`, `missing_output`, plus the runner-only `timeout`,
+    `launcher_not_found`, `start_error`). The runner maps one to the other from the launcher's exit
+    code, never by parsing text.
 
 ## 7. Runner (`internal/runner`) and run state (`internal/runstate`)
 
@@ -246,7 +266,12 @@ ParamOverrides map[string]string; RunDir string; Restart bool; Progress json|hum
 Rules:
 
 - `Processes ≥ 1` and `Threads ≥ 1`.
-- `Processes × Threads ≤ NumCPU`, unless `Oversubscribe`.
+- Defaults (A-3): `Threads` is T0, which is 2 or `ThreadsPerTask` when `parameter_values.json` sets
+  one, and `Processes` is `max(1, floor(NumCPU / Threads))`. When that product would exceed `NumCPU`
+  (one core), `Threads` degrades to `min(T0, NumCPU)` and `Processes` to 1. A default never produces
+  an error or a warning.
+- `Processes × Threads ≤ NumCPU` applies **only to values the user supplied** (`--processes`,
+  `--threads`), unless `Oversubscribe`; the error is a usage error (exit 2).
 - `Retries ≥ 0`.
 - `Timeout ≥ 0`, where 0 means none.
 - `Grace` is between 1 s and 600 s. Its default is the template's `notifyPeriodInSeconds`.
@@ -257,6 +282,15 @@ Rules:
 - `Task{ID; Step string; Frames []int; Argv []string; ExpectedOutputs []string; MaxAttempts int}`.
   `Argv` is the resolved `onRun` command and arguments (format strings substituted, `PATH` values
   mapped).
+- `ExpectedOutputs` (A-6):
+  - a frame task: the manifest's `outputs[<frame>]`;
+  - the shaders pre-step: `generated/shaders/<ShaderJob.output>` for every `presteps.shaders`
+    entry;
+  - the textures pre-step: `generated/textures/<TextureJob.output>` for every `presteps.textures`
+    entry.
+  - All are relative to the bundle root. The runner checksums them after a successful attempt and
+    records them in the state like frame outputs, so a pre-step whose outputs still match is
+    `skipped` on resume.
 
 ### Task state machine (FR-033, FR-038; event names of FR-041)
 
@@ -298,7 +332,9 @@ queued ──► skipped                                      (resume: done and 
 
 - `<run dir>/run.log` is the human-readable run log.
 - `<run dir>/logs/<step>/<task>/attempt-<n>.stdout.log` and `.stderr.log` hold each attempt's
-  output.
+  output. `<step>` is the step name and `<task>` is the part of the task ID after the step: `frame=<n>`
+  for a frame task, and `task` for a pre-step (a step with one task and no parameter), so the path
+  is `logs/<step>/frame=<n>/...` or `logs/<step>/task/...`.
 - The attempt's standard output and error are connected straight to those files. They never pass
   through the runner's own stdout (P-19).
 

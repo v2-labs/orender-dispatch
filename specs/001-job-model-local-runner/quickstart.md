@@ -26,7 +26,7 @@ B=$(mktemp -d)
 
 ```bash
 gofmt -l "$W"                                                    # prints nothing
-go -C "$W" vet ./...                                             # clean
+~/.claude/bin/cpujob 001-vet go -C "$W" vet -p 4 ./...           # clean
 ~/.claude/bin/cpujob 001-test go -C "$W" test -p 4 -race -cover ./...
 ```
 
@@ -39,6 +39,9 @@ Expected:
   openRender;
 - no test needs the network, and none calls `git` (FR-052).
 
+The end-to-end test needs at least 4 cores for P × T ≤ 4 without `--oversubscribe`; on a smaller
+host it passes `--oversubscribe` and logs that it did (A-3).
+
 ## 2. Build the binary (FR-046, SC-011)
 
 ```bash
@@ -49,9 +52,14 @@ for t in darwin/arm64 linux/amd64 linux/arm64; do
 done
 ```
 
-Expected: all four builds succeed. The package's static-link test confirms the host binary (Linux:
-no `PT_INTERP`, no `DT_NEEDED`; macOS: only `libSystem`; FR-046, SC-011). Put `$B` first on `PATH`
-for the steps below.
+Expected: all four builds succeed. The package's static-link test confirms the host binary and the
+two cross-built Linux binaries (Linux: no `PT_INTERP`, no `DT_NEEDED`; macOS: only `libSystem`;
+FR-046, SC-011). Then put the host binary first on `PATH` for the steps below, under its own name:
+
+```bash
+mkdir "$B/bin" && cp "$B/orender-dispatch" "$B/bin/orender-dispatch"
+export PATH="$B/bin:$PATH"
+```
 
 ## 3. Template and range conversion (US2)
 
@@ -69,7 +77,8 @@ Use the hand-made fixture scene (`internal/bundle/testdata/scene-per-frame/`: th
 a shared archive, a texture, one shader source):
 
 ```bash
-orender-dispatch bundle collect --out "$B/b1" --shader "$W/internal/bundle/testdata/scene-per-frame/wood.sl" \
+orender-dispatch bundle collect --openrender-version 1.0.0-dev --out "$B/b1" \
+  --shader "$W/internal/bundle/testdata/scene-per-frame/wood.sl" \
   "$W"/internal/bundle/testdata/scene-per-frame/shot.000{1,2,3}.rib
 orender-dispatch bundle verify "$B/b1"        # exit 0
 orender-dispatch bundle show --json "$B/b1"   # frames "1-3", layout per-frame, one shader pre-step
@@ -84,21 +93,43 @@ orender-dispatch bundle verify "$B/b1"; echo "exit $?"
 
 Expected (SC-006): one report naming `changed scene/set.rib`, `missing textures/wood.tex` and
 `unreferenced scene/extra.rib`; exit 3. The fixtures `display-outside`, `sequence-no-framebegin`
-and `absolute-path` each fail with the rule
-[contracts/bundle-format.md](contracts/bundle-format.md) names. The fixtures `runprogram` and
-`native` (a bundle holding an ELF file, a `.dsply` file and a `Display` of a type that is not
-standard, P-28) verify with exit 0 and show their flags (FR-047, FR-053).
+and `absolute-path` (collected the same way, each with `--layout sequence` or per-frame as its
+directory says) each fail with the rule [contracts/bundle-format.md](contracts/bundle-format.md)
+names. The fixtures `runprogram` (a sequence RIB with a `RunProgram` procedural) and `native` (a
+sequence RIB whose `Display` has a type that is not standard, P-28) collect and verify with exit 0 and
+show their flags (FR-047, FR-053):
 
-Relocation (SC-009): `mv "$B/b1" "$B/moved"` after restoring the fixture, then `bundle verify` exits
-0 with no edit.
+```bash
+for f in runprogram native; do
+  orender-dispatch bundle collect --openrender-version 1.0.0-dev --layout sequence --out "$B/$f" \
+    "$W/internal/bundle/testdata/$f/scene.rib"
+  orender-dispatch bundle verify "$B/$f"; echo "exit $?"        # exit 0, flags shown
+done
+```
+
+The ELF, Mach-O and `*.so`/`*.dylib`/`*.dsply` file kinds, and a manifest edited by hand to drop its
+flags, are covered by the tests of `internal/bundle` and `internal/cli` (they write their inputs at
+run time).
+
+Relocation (SC-009): collect a fresh bundle (the faulted `$B/b1` is not reusable), then move it:
+
+```bash
+orender-dispatch bundle collect --openrender-version 1.0.0-dev --out "$B/b2" \
+  --shader "$W/internal/bundle/testdata/scene-per-frame/wood.sl" \
+  "$W"/internal/bundle/testdata/scene-per-frame/shot.000{1,2,3}.rib
+mv "$B/b2" "$B/moved"
+orender-dispatch bundle verify "$B/moved"     # exit 0 with no edit
+```
 
 ## 5. Run against the stub `orender` (US3, US4, US5)
 
-These are automated in `internal/runner` and `internal/launcher` (FR-050). The stub is the test
-binary itself, reached through `orender` and `orender-dispatch` symlinks on `PATH` (P-9).
+These are automated (FR-050). The stub is the test binary itself, reached through `orender` and
+`orender-dispatch` symlinks on `PATH` (P-9). The run-level checks (SC-004, SC-007, SC-008) live in
+`internal/cli`; the runner's own in `internal/runner`; the launcher's in `internal/launcher`; the
+schema and the emitters in `internal/progress`:
 
 ```bash
-~/.claude/bin/cpujob 001-runner go -C "$W" test -p 4 -race -run 'Test(Runner|Launcher)' -v ./internal/runner ./internal/launcher
+~/.claude/bin/cpujob 001-stub go -C "$W" test -p 4 -race -v ./internal/runner ./internal/launcher ./internal/cli ./internal/progress ./internal/procexec
 ```
 
 Expected:
@@ -120,35 +151,41 @@ Expected:
   - None of `SHADERS`, `TEXTURES`, `RIBS`, `DISPLAYS`, `PROCEDURALS`, `MODULES`, `GEOMETRIES` set in
     the test's environment reaches the stub.
 
-By hand, with a stub-backed bundle:
+By hand, with an installed openRender (the fixtures of `internal/bundle/testdata` hold placeholder
+textures that `orender` cannot read, so this uses the end-to-end scene of `internal/e2e/testdata`,
+which renders with shipped shaders only; with fewer than 4 cores add `--oversubscribe`):
 
 ```bash
-orender-dispatch run --progress json --processes 2 --threads 2 "$B/b1" > "$B/events.jsonl" 2> "$B/human.txt"
+orender-dispatch bundle collect --out "$B/run1" "$W"/internal/e2e/testdata/per-frame/frame.00{01..10}.rib
+orender-dispatch run --progress json --processes 2 --threads 2 "$B/run1" > "$B/events.jsonl" 2> "$B/human.txt"
 orender-dispatch schema progress-events > "$B/schema.json"
-orender-dispatch status "$B/b1"
+orender-dispatch status "$B/run1"
 ```
 
-`events.jsonl` holds only JSON lines. `human.txt` holds only text.
+`events.jsonl` holds only JSON lines. `human.txt` holds only text. Without an installed openRender
+the `run` exits 7 naming the three places searched (and `collect` needs `--openrender-version`).
 
 ## 6. Refusal of procedurals and native code (US6, SC-010, FR-053)
 
 ```bash
+# the bundles of section 4 ($B/runprogram, $B/native); these refusals come before any process, so no openRender is needed
 orender-dispatch run "$B/runprogram"; echo "exit $?"                        # exit 6, names the statement, no process started
-orender-dispatch run --allow-run-program "$B/runprogram"; echo "exit $?"    # runs
-orender-dispatch run "$B/native"; echo "exit $?"                            # exit 6, names the flagged files (FR-053)
-orender-dispatch run --allow-native-code "$B/native"; echo "exit $?"        # runs
+orender-dispatch run --allow-run-program "$B/runprogram"; echo "exit $?"    # not refused: past exit 6 (7 without an openRender, else 0 or 4)
+orender-dispatch run "$B/native"; echo "exit $?"                            # exit 6, names the flagged statement (FR-053)
+orender-dispatch run --allow-native-code "$B/native"; echo "exit $?"        # not refused: past exit 6
 ```
 
 ## 7. Path mapping on one machine (US7)
 
 ```bash
+# needs the bundle of section 5 ($B/run1) and an installed openRender
 ln -s "$B" "$B-alias"
 printf '%s\n' "{\"version\":\"pathmapping-1.0\",\"path_mapping_rules\":[{\"source_path_format\":\"POSIX\",\"source_path\":\"$B-alias\",\"destination_path\":\"$B\"}]}" > "$B/rules.json"
-orender-dispatch run --path-mapping "$B/rules.json" "$B-alias/b1"
+orender-dispatch run --restart --path-mapping "$B/rules.json" "$B-alias/run1"   # --restart: section 5 already finished these tasks
 ```
 
-Expected: the launcher's `--bundle` and `--output` arguments in the attempt logs show `$B/b1`, not
-`$B-alias/b1`. A RIB's absolute path is passed through unchanged (FR-031).
+Expected: the launcher's `--bundle` and `--output` arguments in the attempt logs show `$B/run1`, not
+`$B-alias/run1`. A RIB's absolute path is passed through unchanged (FR-031).
 [contracts/path-mapping.md](contracts/path-mapping.md) holds the unit table.
 
 ## 8. End-to-end against a real openRender (SC-003, FR-051)

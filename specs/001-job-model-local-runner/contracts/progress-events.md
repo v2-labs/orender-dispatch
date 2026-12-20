@@ -116,6 +116,13 @@ and `result` only when it had started.
   `https://github.com/v2-labs/orender-dispatch/schemas/progress-events/1.0.0`, an identifier, never
   fetched.
 - `orender-dispatch schema progress-events` prints the embedded copy.
+- **The embedded copy is canonical.** `//go:embed` cannot reach `specs/`, so the binary carries
+  `internal/progress/schema/progress-events.schema.json`, and that file is the schema the tool
+  publishes. [progress-events.schema.json](progress-events.schema.json) in this directory is the
+  design-time copy. Within this spec a test requires the two to be byte for byte equal, so they cannot
+  drift while the spec is implemented. The equality is a guard for this spec only: a later spec that
+  changes the schema changes the embedded copy and, with the maintainer's approval of the test
+  change, this contract copy and the guard.
 - A change that removes or renames a field or value, or changes a type, is MAJOR. A new optional
   field, a new `warning.code` or a new enum value a consumer may ignore is MINOR.
 - The `progress` task state is reserved in 1.0.0. Until openRender Spec 067 lands no event carries

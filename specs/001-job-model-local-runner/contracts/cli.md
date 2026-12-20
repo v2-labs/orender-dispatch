@@ -9,9 +9,9 @@ decisions plan.md P-7, P-16, P-2, P-12, P-25 and P-26.
   - `--name value` or `--name=value`;
   - options come before operands (POSIX Utility Syntax Guideline 9);
   - an option after an operand is a usage error.
-- **`--json`** on any subcommand except `run`, `resume` and `launch` prints one JSON object on
-  stdout instead of text. `run` and `resume` use `--progress json` (below). `launch` writes for the
-  farm log and has no JSON form.
+- **`--json`** on any subcommand except `run`, `resume`, `launch` and `schema` prints one JSON
+  object on stdout instead of text. `run` and `resume` use `--progress json` (below). `launch`
+  writes for the farm log and has no JSON form. `schema` prints the JSON Schema itself (FR-045).
 - **Human-readable diagnostics** always go to stderr.
 - **No subcommand opens a listening socket,** forks into the background or installs itself as a
   service (FR-043).
@@ -33,7 +33,7 @@ The same codes apply to every subcommand except `launch`, which has its own tabl
 | 4 | Failed run: at least one task failed permanently. |
 | 5 | Cancelled: the user interrupted the run (SIGINT or SIGTERM to the tool). |
 | 6 | Refused: the bundle uses `RunProgram`/`DynamicLoad` (FR-047) or carries flagged native code (FR-053) without permission, or resume refused a foreign run directory (FR-039). |
-| 7 | Environment: `orender` not found (FR-019), or a run directory that cannot be written. |
+| 7 | Environment: `orender` not found (FR-019), or a run directory that cannot be written; for `bundle collect`, no openRender version given and none probed (P-18). |
 
 ## Subcommands
 
@@ -49,9 +49,11 @@ it understands, and writes `manifest.json`, `template.json` and `parameter_value
 | `--layout per-frame\|sequence` | `per-frame` | The scene layout (FR-021). |
 | `--frames <range>` | all frames found | Restrict the frames recorded. |
 | `--shared-root <dir>` | none, repeatable | Absolute roots left as written and accepted by verify. |
-| `--shader <file.sl>` | none, repeatable | Add a shader source and an `oshader` pre-step entry. |
+| `--shader <file.sl>` | none, repeatable | Add a shader source and an `oshader` pre-step entry. Its `#include` lines are followed and the headers copied into `shaders/` (FR-054). |
+| `--shader-include <dir>` | none, repeatable | A directory searched for a shader's `#include`, after the including file's own directory, in the order given (FR-054). |
 | `--shader-format rslo\|slo` | `rslo` | The pre-step's object format. |
 | `--texture <in>=<out>[,mode=...]` | none, repeatable | Add a texture bake job (`otexmake` pre-step). |
+| `--texture-option <opt>` | none, repeatable | An `otexmake` argument, appended in order to the `options` of every `--texture` entry (FR-054). Requires at least one `--texture` (else exit 2); an empty option is exit 2. |
 | `--openrender-version <v>` | probed | The manifest's version (P-18). |
 | `--openrender-home <dir>` | lookup | As for `launch`. |
 | `--threads <n>` | 2 | The template default of `ThreadsPerTask`. |
@@ -69,12 +71,16 @@ Checks everything about a bundle in one pass and reports every problem (FR-026, 
 - the RIB rules of [bundle-format.md](bundle-format.md);
 - the template, through the job-model validator.
 
-Exits 0 or 3.
+It also reports the procedural and native-code flags, **recomputed** from the RIB scan and the files
+(A-2), and notes a difference from the manifest's lists as rule `flags-divergence`. Flags and notes
+never change the exit code. Display types are compared against the install it finds, else the
+built-in list. Exits 0 or 3.
 
 ### `orender-dispatch bundle show [--json] <bundle>`
 
 Prints a summary: job name, frames, layout, pre-steps, parameters with their values, openRender
-version, flagged procedurals, file count and total size. Exits 0, or 3 when the bundle cannot be
+version, flagged procedurals and native code (recomputed, as `bundle verify` does), file count and
+total size. Exits 0, or 3 when the bundle cannot be
 read.
 
 ### `orender-dispatch template validate [--json] <template.json>`
@@ -91,8 +97,8 @@ that belongs to this bundle (FR-039).
 | Option | Default | Meaning |
 |---|---|---|
 | `--processes <P>` | max(1, floor(cores / T)) | Concurrent `orender` processes (FR-034). |
-| `--threads <T>` | 2, or `ThreadsPerTask` from `parameter_values.json` when set | Threads per process; overrides the parameter. |
-| `--oversubscribe` | off | Allow P × T above the core count. |
+| `--threads <T>` | 2, or `ThreadsPerTask` from `parameter_values.json` when set | Threads per process; overrides the parameter. When the default would give P × T above the cores (one core), T degrades to min(its default, cores) with no error. |
+| `--oversubscribe` | off | Allow a user-supplied P × T above the core count. Without it, a P and T the user gave whose product exceeds the cores are a usage error (exit 2); defaults never are (A-3). |
 | `--retries <n>` | 2 | Retries after the first attempt (P-2). |
 | `--timeout <duration>` | none | Per-attempt timeout, as a Go duration (`45m`, `2h`) (P-2). |
 | `--grace <duration>` | the template's `notifyPeriodInSeconds` | SIGTERM to SIGKILL grace period (P-2). |
@@ -109,9 +115,15 @@ that belongs to this bundle (FR-039).
 **Order of checks, before any process starts:**
 
 1. Parse the options.
-2. Read and verify the bundle (exit 3).
-3. Check the flagged procedurals against the allow options (exit 6, SC-010).
-4. Locate `orender` (exit 7).
+2. Read and verify the bundle (exit 3). Recompute the procedural and native flags from the RIB scan
+   and the files. There is no install yet, so display types use the built-in list (A-2).
+3. Check procedurals and native code against the allow options (exit 6, SC-010), on the union of the
+   manifest's flags and the recomputed ones. `display-type` flags are not decided here: step 2 had
+   no install, so they are provisional.
+4. Locate `orender` (exit 7). Then decide the `display-type` flags: every `Display` type the RIB
+   scan found (and every `display-type` entry of the manifest) is compared with the install's own
+   standard list, and a type that list does not hold is native code, refused with exit 6 unless
+   `--allow-native-code` is given. No process has started yet (A-2).
 5. Probe its version; a mismatch is a warning (FR-028).
 6. Open or create the run directory and check its identity (exit 6).
 7. Start tasks.

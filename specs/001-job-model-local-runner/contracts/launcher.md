@@ -102,19 +102,34 @@ orender-dispatch launch textures --bundle <dir> --generated <dir> --openrender-h
 
 ## Modes `shaders` and `textures` (P-6)
 
-Steps 1, 2 and 4 as above.
+Steps 1, 2 and 4 as above, with these differences:
+
+- These modes take no `--output` (see the invocation), so step 2 checks only that `--generated`
+  names the same directory as `<bundle>/generated`.
+- Step 3 does not apply (there is no frame).
+- The expected outputs (A-6) are:
+  - `generated/shaders/<ShaderJob.output>` for each `presteps.shaders` entry;
+  - `generated/textures/<TextureJob.output>` for each `presteps.textures` entry.
+
+  They are the manifest's own `output` values, with their extension: no `<name>.<ext>` is derived.
+  The runner checksums them like frame outputs, so a pre-step whose outputs still match is skipped on
+  resume.
 
 - **`shaders`:** for each `presteps.shaders` entry, run
-  `[<oshader>, "-I", "shaders", ...includes, ("--jit"), "-o", "generated/shaders/<name>.<ext>", "shaders/<source>"]`.
+  `[<oshader>, "-I", "shaders", ("--jit"), "-o", "generated/shaders/<ShaderJob.output>", "shaders/<source>"]`.
+  The headers the shader includes were copied into `shaders/` by collect (FR-054, `includes`), so
+  `-I shaders` reaches them; the launcher passes no other `-I`.
 - **`textures`:** for each `presteps.textures` entry, run
-  `[<otexmake>, (mode flag), ...options, "textures/<input>", "generated/textures/<output>"]`.
+  `[<otexmake>, (mode flag), ...options, "textures/<input>", "generated/textures/<TextureJob.output>"]`.
+  `options` are the entry's `options`, each one argv element.
 
 The generated `.orenderrc`, the private directory and the environment rules are as for `render`.
 `oshader` also reads `SHADERS_INCLUDE` and `PPINC`. The launcher removes both from its environment
 too, so a worker's include directories cannot reach a compile. `oshader` scans its `-I` directories
 and `.` for shadeop modules. A bundle that carries such a module is flagged as native code and
 refused unless `--allow-native-code` is given (FR-053). The entries run one after another, in manifest order. The
-first failure stops the mode. The outputs must exist and be non-empty, and are judged as for
+first failure stops the mode. Before each entry runs, the launcher deletes that entry's expected
+output if it exists (P-20). The outputs must exist and be non-empty, and are judged as for
 `render`.
 
 ## Exit codes

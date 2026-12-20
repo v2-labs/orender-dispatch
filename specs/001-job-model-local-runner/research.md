@@ -3,7 +3,8 @@
 **Spec**: [spec.md](spec.md) | **Plan**: [plan.md](plan.md) | **Date**: 2026-12-17
 
 This file records what the plan rests on: facts read from openRender's source (read-only, master
-`693abcb7`), from the OpenJD specification and from the AWS Deadline Cloud documentation. Each
+`693abcb7`; the spec's own measured `orender` facts date from master `3a332e31`), from the OpenJD
+specification and from the AWS Deadline Cloud documentation. Each
 section ends in a decision. A decision that the spec or the constitution did not settle names its
 P-n. The maintainer decided every P-n on 2026-12-17 (the table at the top of [plan.md](plan.md)).
 
@@ -442,8 +443,9 @@ and with no RIB argument `orender` then reads stdin.
   is in the common `frames` field), so adding forwarding later does not change the schema.
 - Spec 001 ships the state-transitions-only behaviour, the only behaviour any installed `orender`
   allows today.
-- Detection and forwarding are written once 067's contract is merged. They go in a follow-up issue,
-  filed by the maintainer's session (not a task of this spec), that this spec does not depend on.
+- Detection and forwarding are written once 067's contract is merged. They are tracked in the
+  follow-up issue v2-labs/orender-dispatch#7 (not a task of this spec), which this spec does not
+  depend on.
 
 **Alternative rejected.** (b) Implement the probe and the forwarding now against the draft spelling. This
 risks building against a contract that changes at 067's clarify stage.

@@ -28,14 +28,14 @@ column names the edit, and the spec has been edited.
 | P-11 | `Make*` statements in a bundle. (R4) | Approved: they fail the bundle check (`make-statement`). | none |
 | P-12 | Run directory, re-run and resume. | Approved: `<bundle>/run/` by default, `--run-dir` to override. `run` resumes automatically on a matching identity; `--restart` discards the state. A different identity is refused with exit 6. | FR-039 states the default, the options and the refusal. |
 | P-13 | The template's openRender parameter. | Approved: `OpenRenderHome`, a `STRING` defaulting to `auto`. | FR-003 names it. |
-| P-14 | Forwarding openRender Spec 067's progress (FR-042). (R10) | Approved: schema 1.0.0 reserves a task state `progress` (`attempt`, `fraction`). Spec 001 ships state transitions only. Detection and forwarding are deferred to a follow-up issue, which the maintainer's session files (not a task of this spec). | FR-042 rewritten. |
+| P-14 | Forwarding openRender Spec 067's progress (FR-042). (R10) | Approved: schema 1.0.0 reserves a task state `progress` (`attempt`, `fraction`). Spec 001 ships state transitions only. Detection and forwarding are deferred to the follow-up issue v2-labs/orender-dispatch#7 (not a task of this spec). | FR-042 rewritten. |
 | P-15 | Static binary on macOS. (R11) | Approved: `CGO_ENABLED=0`. Linux: no `PT_INTERP`, no `DT_NEEDED`. macOS: no library but `libSystem`. A test checks with `debug/elf` and `debug/macho`. | FR-046 and SC-011 rewritten. |
 | P-16 | Option parser. (R12) | Approved: the standard `flag` package, long options, options before operands. | none |
 | P-17 | `Frames` syntax. | Approved: the full OpenJD `IntRangeExpr`. `ToOrender` accepts `n`, `a-b` and `a-b:s` (`s > 0`) and rejects the rest with a reason. | none |
 | P-18 | Source of the manifest's openRender version. | Approved: probe the local `orender -v`. `--openrender-version` overrides; exit 7 when neither gives one. | none |
 | P-19 | Keeping `orender`'s output out of the JSON stream. | Approved: each attempt's stdout and stderr go straight to its log files. | none |
 | P-20 | Stale outputs from an earlier run. | Approved: the launcher deletes the frame's expected outputs before it starts `orender`. | FR-017 says so; the "stale file" edge case points to it. |
-| P-21 | Which `orender-dispatch` does the local runner start? | Approved: its own executable (`os.Executable()`, injected). Workers use `PATH`. The Q15 clarification bullet is unchanged. | FR-012 gains the local-run sentence; the "not on a worker's `PATH`" edge case says the local runner does not look the launcher up on `PATH`. |
+| P-21 | Which `orender-dispatch` does the local runner start? | Approved: its own executable (`os.Executable()`, injected). Workers use `PATH`. The clarification "How does the template find the launcher on a worker?" (the template runs `orender-dispatch` by name) is unchanged. | FR-012 gains the local-run sentence; the "not on a worker's `PATH`" edge case says the local runner does not look the launcher up on `PATH`. |
 | P-22 | The 10-frame end-to-end fixture. | Approved: a 10-frame scene written for this repository, in both layouts, shipped shaders only, 8-bit PNG, decoded with `image/png` and compared pixel by pixel. | FR-051, SC-003 and US3's independent test and scenario 7 rewritten. |
 | P-23 | Exit-code tables. | Approved: tool 0 to 7; launcher 0, 2, 3, 20 to 27. | none |
 | P-24 | Who refuses flagged procedurals? | Approved: only the local runner, in this spec. | none |
@@ -43,6 +43,25 @@ column names the edit, and the spec has been edited.
 | P-26 | The tool's version and `-buildvcs`. | Approved: `-buildvcs=false` on every `go build`; the version comes from `-ldflags "-X ..."`, defaulting to `dev`. | none |
 | P-27 | What does the launcher do when it cannot determine an install directory that a generated line needs? | **Decided by the maintainer: refuse, never omit.** The launcher refuses the task with launcher **exit 20** (environment error: openRender not found or incomplete), before any tool starts and with no file written, when no install home or layout is found, or when the layout's `shaders`, `displays` or `geometry` directory does not exist. No generated path ever falls back to its compiled default, which begins with `.`. `textures`, `ribs` and `procedurals` are written as the layout's path even when absent: openRender's install creates none of them, so refusing on them would refuse every standard install (research R1). | FR-014: the six lines are always written, the refusal is stated, and a test covers it. |
 | P-28 | Which `Display` types count as standard when collect finds no install? | **Decided by the maintainer.** With an install, the install's shipped types: its `*.dsply` drivers plus the names built into `orender` (`file`, `tiff`, `png`, `shadow`, `zfile`, `tsm`). With no install (for example, only `--openrender-version` given), a built-in list from openRender's source (`file`, `tiff`, `png`, `shadow`, `zfile`, `tsm`, `openexr`, `rgbe`, `oiio`, `framebuffer`; [contracts/bundle-format.md](contracts/bundle-format.md)). Any other type is flagged `display-type`, and collect still succeeds. | FR-053, and US6 scenario 3. |
+
+### Decisions from the analysis (approved by the maintainer 2026-12-18)
+
+The analyze stage found these points. The maintainer decided all of them as recommended, and the
+spec, the contracts and `tasks.md` are edited to match.
+
+| ID | Question | Outcome | Edited |
+|---|---|---|---|
+| A-1 | Can the tool NFC-normalise bundle paths (Principle I: no `golang.org/x/text`)? | **No: NFC is dropped.** A bundle path is valid UTF-8 with no `..` component, no `:` and no control character; comparison is byte-exact. [contracts/bundle-format.md](contracts/bundle-format.md) states that macOS and Linux file systems can normalise a name differently, so a bundle collected on one host can verify as `missing` on the other. | FR-025; data-model `FileEntry.path`; bundle-format "Allowed path characters"; the manifest and `path-character` tasks. |
+| A-2 | Is the manifest trusted for the procedural and native flags? | **No.** `bundle verify` and `run` recompute both flags from the RIB scan and the files. `run` refuses on the union of the manifest's and the recomputed flags (exit 6). `bundle verify` reports a difference as a non-failing note, rule `flags-divergence`. The bundle check inside `run` (preflight step 2) has no install yet and uses the built-in display-type list (P-28), so its display-type flags are provisional: step 3 refuses on procedurals and file-kind native flags, and `run` decides display types against the install's list at step 4, once it has located the install. Preflight step 3 reads "procedurals and native code". The two-step display check was confirmed by the maintainer (2026-12-19). | FR-047, FR-053, SC-010, US6 scenario 4; cli.md; bundle-format; data-model `Report`. |
+| A-3 | Does the P × T ≤ cores cap apply to defaults? | **Only to user-supplied P and T**, unless `--oversubscribe`. Defaults never error: they degrade to P = 1 and T = min(2, cores). The end-to-end test passes `--oversubscribe` when the host has fewer than 4 cores and logs it. | FR-034, US3 scenario 2, cli.md, data-model `Options`. |
+| A-4 | How does the no-shell scanner treat the test stub, and where do `LookPath` and the signal list live? | The scanner exempts `internal/teststub` by exact package path, and a unit case proves the exemption is that narrow (a file in another package that imports `os/exec` is still found). `procexec` exports `LookPath` and `TerminationSignals()`. The CLI passes `procexec.LookPath` to `openrender.Locate` as its injected `LookPath`, and the launcher and the CLI take the signals to listen for and forward from `TerminationSignals()`, so no other package imports `os/exec` or `syscall` or names a signal of its own. | Phase 2 and 5 tasks. |
+| A-5 | Principle III forbids mutable package-level state. Are there exceptions? | Two build-time constants, never written at run time: `version` (set by `-ldflags -X`, default `dev`) and the `//go:embed` schema variable. Row III and Complexity Tracking record both. | Row III; Complexity Tracking. |
+| A-6 | What are a pre-step's expected outputs? | `generated/shaders/<ShaderJob.output>` and `generated/textures/<TextureJob.output>`. They are checked, checksummed and recorded like frame outputs, and a pre-step whose outputs still match is skipped on resume. | launcher.md; data-model `Task.ExpectedOutputs`; US4 tasks. |
+| A-7 | How do shader includes and texture options reach the bundle? | Collect follows a shader's `#include` lines recursively, resolved like `oshader -I` with the shader's directory first, copies the headers into `shaders/` and records them in `ShaderJob.includes`. A repeatable `--texture-option <opt>` fills `TextureJob.options`. (Collect also takes a repeatable `--shader-include <dir>` for the `-I` directories.) `--shader-include` without `SHADERS_INCLUDE` was confirmed by the maintainer (2026-12-19). | FR-054, cli.md, bundle-format, data-model. |
+
+**Source baselines.** The spec's measured `orender` facts date from openRender master `3a332e31`.
+The plan's and research's source reading (the display-type list, the lexer) was done at master
+`693abcb7`.
 
 **Found during plan, for the maintainer (not filed).** openRender's lexer copies a `ReadArchive`
 name into `char fileName[256]` with `strcpy` (`src/ri/parse/rib.l:161-170`), so a name of 256 bytes
@@ -78,7 +97,8 @@ toolchain `go1.25.11` (GVM).
 
 - The standard library only.
 - Packages in use: `encoding/json`, `flag`, `os/exec`, `syscall` (process groups, signals),
-  `crypto/sha256`, `compress/gzip`, `context`, `embed`, `image/png`, `debug/elf`, `debug/macho`,
+  `os/signal`, `os`, `io/fs`, `crypto/sha256`, `compress/gzip`, `context`, `embed`, `unicode/utf8`,
+  `image/png`, `debug/elf`, `debug/macho`, `go/parser`, `go/ast` (the static scans of the tests),
   `regexp`, `testing`.
 - External programs run at run time (not linked): `orender`, `oshader` and `otexmake` from the
   user's openRender.
@@ -103,7 +123,10 @@ macOS links only `libSystem`, P-15).
 
 **Project Type**: CLI, one binary with subcommands.
 
-**Performance Goals**: The tool's overhead is small against render time:
+**Performance Goals** (targets, not gates: no test asserts them, and a miss is not a failure; the
+bounded-memory property of the hashing is the one asserted, by T040's counting reader):
+
+The tool's overhead is small against render time:
 
 - scheduling and event writing add under 50 ms per task;
 - `bundle verify` streams SHA-256 at disk speed, using bounded memory whatever the file sizes.
@@ -113,11 +136,12 @@ macOS links only `libSystem`, P-15).
 - No shell is ever started.
 - No listening port, server or daemon.
 - No external Go module.
-- P × T ≤ cores unless overridden.
+- P × T ≤ cores for user-supplied values unless `--oversubscribe`; defaults degrade to fit (A-3).
 - Every goroutine has an owner and a `context.Context`.
-- Paths inside a bundle are relative and contain no `:`.
+- Paths inside a bundle are relative, valid UTF-8, and contain no `..`, no `:` and no control
+  character; they compare byte for byte (A-1).
 
-**Scale/Scope**:
+**Scale/Scope** (sizing targets, not gates):
 
 - Sequences of up to about 10,000 frames (one task each).
 - Bundles of up to about 100,000 files and hundreds of GB.
@@ -131,15 +155,18 @@ macOS links only `libSystem`, P-15).
 |---|---|---|
 | I. Standard library only | Every package listed above is standard library. No module enters `go.mod`. The only external program in tests is `openjd check`, already approved as D1 (an optional, skippable conformance oracle). P-8 deliberately avoids a JSON Schema module. P-9 avoids a build step. | **PASS** |
 | II. Test-first (TDD) | Each FR is a test before its code. Table-driven tests: ranges, mapping, validator rules, launcher plan, exit-code mapping, verify rules. Fakes are hand-written types implementing consumer interfaces. The stub `orender` is the test binary (P-9). `schemacheck` has mutation tests, so a check cannot pass on empty input. No `git` in tests or build. No golden file is re-captured without approval. | **PASS** |
-| III. SOLID | One purpose per package (Project Structure). Interfaces are declared where they are consumed: the runner declares `ProcessStarter`, `Clock`, `Emitter`, `StateStore`; the launcher declares `Executor` and `InstallLocator`. Concrete dependencies come in through constructors. No mutable package-level state, no `init()` side effects. Liskov: `Emitter` (JSON Lines, human) and `ProcessStarter` (real, fake) each have one shared contract suite that every implementation runs. Open/closed: farm adapters add environments, host requirements and their own submitters on top of `jobmodel.Job`, with no switch on farm kinds in the core (FR-010). | **PASS** |
-| IV. Clean code | Doc comments on exported identifiers. Errors are wrapped with `%w` and classified with `errors.Is`/`errors.As` (launcher outcomes, validation rules). The scheduler goroutines are owned by `runner.Run` and cancelled through its context; every started process is waited for. No TODO without an issue number (P-14's follow-up issue is filed by the maintainer's session). | **PASS** |
+| III. SOLID | One purpose per package (Project Structure). Interfaces are declared where they are consumed: the runner declares `ProcessStarter`, `Clock`, `Emitter`, `StateStore`; the launcher declares `Executor` and `InstallLocator`. Concrete dependencies come in through constructors. No mutable package-level state, no `init()` side effects; beyond constants and sentinel errors (`errors.New` values and compiled regular expressions, which no code reassigns), the only package-level variables are two build-time constants that are never written at run time (A-5): `version` (`-ldflags -X`) and the `//go:embed` schema variable. Liskov: each interface with more than one implementation has one shared contract suite that every implementation runs: `Emitter` (JSON Lines, human), `ProcessStarter`/`Executor` (real, fake), `StateStore` (file, fake) and `PathMapper` (identity, rules). Open/closed: farm adapters add environments, host requirements and their own submitters on top of `jobmodel.Job`, with no switch on farm kinds in the core (FR-010). | **PASS** |
+| IV. Clean code | Doc comments on exported identifiers. Errors are wrapped with `%w` and classified with `errors.Is`/`errors.As` (launcher outcomes, validation rules). The scheduler goroutines are owned by `runner.Run` and cancelled through its context; every started process is waited for. No TODO without an issue number (P-14's follow-up is v2-labs/orender-dispatch#7). | **PASS** |
 | V. Toolchain and gates | `go 1.25.0`, no `toolchain` line. Gates: `gofmt -l .`, `go vet ./...`, `go test -race -cover ./...`. No external linter. Builds and tests through `cpujob` at `-p 4` (`-p 2` for the end-to-end test). | **PASS** |
 
 **Post-design re-check (after Phase 1):** PASS. The design adds no module, no shell and no global
 state. Every external effect (filesystem, processes, clock, environment) goes through an injected
 interface.
 
-**Re-check after the maintainer's decisions (2026-12-17):** PASS, no change to any row.
+**Re-check after the maintainer's decisions (2026-12-17):** PASS, no change to any row. After the
+analysis decisions of 2026-12-18 (A-1 to A-7): PASS. A-1 removes the one thing the standard library
+cannot do (Unicode normalisation). A-5 adds the two build-time constants to row III and to
+Complexity Tracking.
 
 - **P-1 (b).** The generated `.orenderrc` is written with `os` alone, into a directory made by an
   injected `os.MkdirTemp`. It is produced by the pure `Plan` (Principle III) and tested as text
@@ -150,8 +177,6 @@ interface.
 - **P-25.** Native-code detection reads magic numbers with `os` and `debug/elf`/`debug/macho`.
 - **P-27 and P-28.** P-27 is a check in the pure `Plan`, and P-28 a constant table plus an injected
   directory read; neither touches the constitution.
-
-No Complexity Tracking row is added.
 
 ## Project Structure
 
@@ -189,11 +214,11 @@ internal/
 ├── formatstring/                   # {{Param.X}} / {{Task.Param.X}} parsing, reference listing, resolution
 ├── pathmap/                        # pathmapping-1.0 parse and Map
 ├── rib/                            # ASCII RIB tokenizer (gzip-aware), statement scanner, reference rewriter
-├── bundle/                         # layout, manifest, collect, verify, show
+├── bundle/                         # single purpose: the job bundle's on-disk format (layout, manifest) and its three operations, which share that format and its rules: collect, verify, show
 │   └── testdata/                   # hand-made scenes in both layouts, fault fixtures
 ├── openrender/                     # install lookup (option, ORENDERHOME, PATH), layout dirs, version probe
 ├── launcher/                       # Request → Plan (argv, env, dir, outputs), execute, judge, exit code
-├── procexec/                       # start an argv in a new process group, signal the group, wait, classify status
+├── procexec/                       # start an argv in a new process group, signal the group, wait, classify status; exports LookPath and TerminationSignals (A-4)
 ├── runner/                         # task graph, P slots, retries and back-off, timeout, cancel, resume
 ├── runstate/                       # state.json, atomic writes, identity, output checksums
 ├── progress/                       # event types, JSON Lines and human emitters; embeds the schema file
@@ -207,10 +232,10 @@ internal/
 under `internal/`. Dependencies between packages point one way:
 
 ```text
-cli → runner, launcher, bundle, jobmodel
-runner → jobmodel, formatstring, pathmap, runstate, progress
+cli → runner, launcher, bundle, jobmodel, openrender, procexec, progress, runstate, pathmap
+runner → jobmodel, formatstring, pathmap, runstate, progress, bundle, framerange
 launcher → bundle, openrender, framerange, procexec
-bundle → rib, jobmodel, framerange
+bundle → rib, jobmodel, framerange, openrender
 ```
 
 No package depends on `cli`. `procexec` is the only package that calls `os/exec` and `syscall`.
@@ -276,11 +301,24 @@ These are ordering and risk notes, not tasks.
    when collect or `bundle verify` finds one, else the built-in list in
    [contracts/bundle-format.md](contracts/bundle-format.md). Table tests cover both sources and the
    case-sensitive match.
+8. **Flags are recomputed (A-2).** The RIB scan that `bundle verify` already runs also yields the
+   procedural and native flags, and the file scan yields the Mach-O, ELF and library-name ones, so
+   `run` gets them from its own preflight verify at no extra pass. A hand-edited manifest with empty
+   flags is a red test before the recomputation exists.
+9. **Shared contract suites (constitution III, Liskov).** Each interface with more than one
+   implementation has one suite that runs against every implementation, written before the second
+   implementation: `Emitter`, `ProcessStarter`/`Executor`, `StateStore`, `PathMapper`.
+10. **Static scans (no shell, no listener, no `git`, static linking).** The AST scans (all in
+    `cmd/orender-dispatch`'s tests, so no package is added) share one walking helper,
+    `astscan_test.go`, so a rule change is made once; the static-link check
+    inspects the cross-built linux/amd64 and linux/arm64 binaries as well as the host's.
 
 ## Complexity Tracking
 
-No new violation. One entry records the existing, already-approved exception, for traceability only:
+No new violation. Two entries record an already-approved exception and a documented reading of a
+rule, for traceability only:
 
 | Violation | Why needed | Simpler alternative rejected because |
 |---|---|---|
 | External tool `openjd check` (openjd-cli, Apache-2.0, maintained by the OpenJD project, AWS) run by one test, skipped when absent | An independent check that the generated templates conform to OpenJD (FR-011, SC-001) | The Go validator alone checks the tool against its own reading of the specification. Already approved by the maintainer as D1. It is a test oracle only and never enters `go.mod` or the binary. |
+| Two package-level variables (A-5): `var version = "dev"` in `cmd/orender-dispatch`, and the `//go:embed` variable holding the progress schema in `internal/progress` | `-ldflags -X` can only set a package-level string, and `//go:embed` can only fill a package-level variable; both are build-time constants, set once before `main` runs and never written at run time | Reading the version from `debug.ReadBuildInfo` (rejected: P-26 builds with `-buildvcs=false`, so it carries no version); generating the schema as Go source (rejected: a code generator, and a second copy that can drift). Neither is mutable state in the sense of Principle III: no function writes it, and tests read it through a function (`progress.Schema()`; the version passed into `cli.Main`). |

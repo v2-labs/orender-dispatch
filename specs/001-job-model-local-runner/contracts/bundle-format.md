@@ -28,9 +28,15 @@ P-5, P-11, P-12, P-18 and P-25.
 - **Working directory.** `orender` runs with the bundle root as its working directory, so a RIB
   names files relative to the bundle root (`scene/archives/set.rib`, `textures/wood.tex`), not
   relative to the RIB file itself.
-- **Allowed path characters.** A path in the bundle is UTF-8, NFC. It contains no `..` component,
+- **Allowed path characters.** A path in the bundle is valid UTF-8. It contains no `..` component,
   no `:` (`orender` and its search paths split at `:`) and no control character. A RIB name given to
   `ReadArchive` is shorter than 256 bytes (research R3).
+- **Comparison is byte for byte (A-1).** The tool does not normalise Unicode: the standard library
+  has no normalisation table, and Principle I forbids a module that has one. A file system may store
+  a name in another normalisation form than the one the producer wrote (macOS file systems decompose
+  names; Linux ones keep the bytes). A bundle collected on one host can then verify as `missing` and
+  `unreferenced` on the other for a name with accents. That is reported, not repaired: collect the
+  bundle on the host that renders it, or keep names to ASCII.
 
 ## `parameter_values.json`
 
@@ -70,6 +76,7 @@ A JSON object. Unknown fields are an error on read. Example (`per-frame` layout,
     { "path": "scene/set.rib", "size": 20480, "sha256": "…" },
     { "path": "scene/shot.0001.rib", "size": 812, "sha256": "…" },
     { "path": "scene/shot.0002.rib", "size": 812, "sha256": "…" },
+    { "path": "shaders/common.slh", "size": 512, "sha256": "…" },
     { "path": "shaders/wood.sl", "size": 3010, "sha256": "…" },
     { "path": "template.json", "size": 2650, "sha256": "…" },
     { "path": "textures/wood.tex", "size": 1048576, "sha256": "…" }
@@ -78,7 +85,7 @@ A JSON object. Unknown fields are an error on read. Example (`per-frame` layout,
   "native": [],
   "shared_roots": [],
   "presteps": {
-    "shaders": [ { "source": "wood.sl", "output": "wood.rslo", "format": "rslo", "includes": [] } ],
+    "shaders": [ { "source": "wood.sl", "output": "wood.rslo", "format": "rslo", "includes": ["shaders/common.slh"] } ],
     "textures": []
   }
 }
@@ -102,6 +109,18 @@ of research R4.
 - **What it copies.** A file a statement names (an archive, a texture, a shader source given with
   `--shader`, a file named by a string parameter) is copied into `scene/`, `textures/` or
   `shaders/`.
+- **Shader includes (A-7, FR-054).** For each `--shader`, collect reads the `#include "..."` and
+  `#include <...>` lines, recursively, and resolves each as `oshader -I` does: the including file's
+  own directory first, then each `--shader-include <dir>` in the order given. It copies every header
+  into `shaders/`, keeping the header's path under the directory it was found in (a header found as
+  `<dir>/sub/x.slh` becomes `shaders/sub/x.slh`, so `#include "sub/x.slh"` still resolves through the
+  launcher's `-I shaders`), and records the copies, sorted, in the entry's `includes`. A header no
+  directory resolves, or two headers that land on one bundle path, fail the collection with an error
+  that names the shader, the line and the directories searched. The environment's `SHADERS_INCLUDE`
+  is not read.
+- **Texture options (A-7, FR-054).** Each repeatable `--texture-option <opt>` is appended, in the
+  order given, to the `options` of every `presteps.textures` entry of that collect. They are
+  `otexmake` arguments (the launcher passes them as separate argv elements, never through a shell).
 - **Name collisions.** Two referenced files that would land on the same bundle path (the same base
   name in the same target directory) make collect fail with an error that names both sources.
 - **What it rewrites.** It rewrites the reference to the copy's relative path in exactly these
@@ -133,11 +152,18 @@ All rules run in one pass. Every violation is reported. A rule failure makes the
 | `sequence-without-framebegin` | The layout is `sequence` and the RIB has no `FrameBegin`: it cannot be split into per-frame tasks (FR-022). |
 | `output-collision` | Two frames name the same output file. |
 | `make-statement` (P-11) | A `MakeTexture`, `MakeShadow`, `MakeLatLongEnvironment`, `MakeCubeFaceEnvironment` or `MakeBrickMap` appears. |
-| `path-character` | A bundle path contains `:`, `..` or a control character. |
+| `path-character` | A bundle path is not valid UTF-8, or contains `:`, a `..` component or a control character. |
 | `archive-name-length` | A `ReadArchive` name is 256 bytes or longer. |
 | `binary-rib` | A RIB uses the binary encoding, which openRender does not read. |
 | `template` | `template.json` fails the job-model validator (each error with its JSON path). |
 | `frames-mismatch` | A frame of `frames` has no RIB (`per-frame`) or no `FrameBegin` block (`sequence`). |
+
+**Notes (do not fail the check, A-2).** A note is reported with the rule id below and never changes
+the exit code.
+
+| Rule | Reported when |
+|---|---|
+| `flags-divergence` | The flags `bundle verify` recomputes from the RIB scan and the files (procedurals and native code) differ from the manifest's `procedurals` or `native` lists: an entry the manifest lacks, or one the files no longer justify. `run` refuses on the union of both lists. |
 
 **Flagged native code (FR-053, P-25).**
 
@@ -151,9 +177,12 @@ All rules run in one pass. Every violation is reported. A rule failure makes the
 - The search paths the launcher generates hold no bundle directory for displays, procedurals or
   shadeop modules (research R1). A bundle's native code is still reachable through a name that
   contains a directory: `orender` opens such a name as written.
-- `bundle verify` reports the list without failing on it.
-- `run` refuses a bundle with a non-empty `native` list, before any process starts, unless
-  `--allow-native-code` is given. This mirrors how procedurals are refused (FR-047).
+- `bundle verify` reports the list, recomputed from the files and the RIB, without failing on it.
+  It reports a difference from the manifest's list as the note `flags-divergence` (A-2).
+- `run` refuses a bundle whose `native` list (the manifest's, united with the recomputed one) is
+  non-empty, before any process starts, unless `--allow-native-code` is given. This mirrors how
+  procedurals are refused (FR-047). The manifest is not trusted: a hand-edited manifest with empty
+  lists is refused all the same.
 
 **Standard display types (P-28).** The comparison is exact and case-sensitive, as `orender`'s own
 `strcmp` is. A type that contains `/` is never standard.
@@ -180,10 +209,17 @@ The built-in list, from openRender master `693abcb7` (read-only source):
 - `custom` is not in the list. It names `RiCustomDisplay`'s callbacks, which RIB cannot supply.
 - A `Display` naming a type not in the list (say, `it` or a producer's driver) is flagged
   `display-type`. `run` then refuses the bundle unless `--allow-native-code` is given.
-- `bundle verify` uses the same rule, with the install it finds when it runs.
+- The `bundle verify` subcommand uses the same rule, with the install it finds when it runs, else
+  the built-in list.
+- The bundle check inside `run` (cli.md, preflight step 2) has no install yet and uses the built-in
+  list, so its `display-type` flags are provisional and step 3 does not refuse on them. `run`
+  decides display types against the install's own list at step 4, once it has located the install,
+  and refuses on any type that list does not hold (exit 6), still before any process starts
+  (A-2).
 
 **Flagged procedurals.** `procedurals` entries are not failures of `bundle verify`. They are shown
-in its report and in `bundle show`. They are refused at `run` time unless permitted (FR-047).
+in its report and in `bundle show`, recomputed from the RIB scan. They are refused at `run` time
+unless permitted, on the union of the manifest's entries and the recomputed ones (FR-047, A-2).
 
 **The ignored directories** `output/`, `generated/` and `run/` are never opened by `bundle verify`
 (FR-024).

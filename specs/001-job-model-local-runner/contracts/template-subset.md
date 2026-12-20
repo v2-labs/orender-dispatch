@@ -115,6 +115,9 @@ Every rule names the offending element by JSON path (`data-model.md` §1, `Valid
 | `limit` | An OpenJD length or count limit is exceeded. |
 | `frame-step` | Not exactly one step with a `Frame` task parameter, or that step does not depend on every pre-step. |
 | `chunking` | A `CHUNK[INT]` parameter or the `TASK_CHUNKING` extension is present. |
+| `environment` | A farm adapter's addition: two environments (job and step together) with one name, an environment with neither `script` nor `variables`, or a variable name that is not `[A-Za-z_][A-Za-z0-9_]*` of 1 to 256 characters. |
+| `host-requirement` | A farm adapter's addition: more than 50 `hostRequirements` entries, or an entry whose name or value is not accepted. |
+| `cancelation` | `notifyPeriodInSeconds` present with a mode other than `NOTIFY_THEN_TERMINATE`, or outside 1 to 600. |
 | `unsupported` | A decoded field outside the supported subset. |
 
 ## Conformance (FR-011, SC-001)
