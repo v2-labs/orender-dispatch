@@ -1,0 +1,79 @@
+{
+  "specificationVersion": "jobtemplate-2023-09",
+  "name": "x",
+  "parameterDefinitions": [
+    {
+      "name": "Frames",
+      "type": "STRING",
+      "default": "1-10"
+    },
+    {
+      "name": "Flag",
+      "type": "BOOL"
+    },
+    {
+      "name": "Link",
+      "type": "PATH",
+      "objectType": "LINK"
+    },
+    {
+      "name": "Flow",
+      "type": "PATH",
+      "dataFlow": "BOTH"
+    }
+  ],
+  "steps": [
+    {
+      "name": "Prep",
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "args": [
+              "launch",
+              "shaders"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Render",
+      "dependencies": [
+        {
+          "dependsOn": "Prep"
+        }
+      ],
+      "parameterSpace": {
+        "taskParameterDefinitions": [
+          {
+            "name": "Frame",
+            "type": "INT",
+            "range": "{{Param.Frames}}"
+          },
+          {
+            "name": "Scale",
+            "type": "FLOAT",
+            "range": "1-2"
+          }
+        ]
+      },
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "args": [
+              "launch",
+              "render",
+              "--frame",
+              "{{Task.Param.Frame}}"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "extensions": [
+    "EXPR"
+  ]
+}

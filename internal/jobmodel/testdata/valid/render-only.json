@@ -1,0 +1,86 @@
+{
+  "specificationVersion": "jobtemplate-2023-09",
+  "name": "teapot",
+  "parameterDefinitions": [
+    {
+      "name": "BundleRoot",
+      "type": "PATH",
+      "objectType": "DIRECTORY",
+      "dataFlow": "IN",
+      "default": "."
+    },
+    {
+      "name": "OutputDir",
+      "type": "PATH",
+      "objectType": "DIRECTORY",
+      "dataFlow": "OUT",
+      "default": "output"
+    },
+    {
+      "name": "GeneratedDir",
+      "type": "PATH",
+      "objectType": "DIRECTORY",
+      "dataFlow": "OUT",
+      "default": "generated"
+    },
+    {
+      "name": "Frames",
+      "type": "STRING",
+      "minLength": 1,
+      "default": "1-10"
+    },
+    {
+      "name": "ThreadsPerTask",
+      "type": "INT",
+      "minValue": 1,
+      "default": 2
+    },
+    {
+      "name": "OpenRenderHome",
+      "type": "STRING",
+      "minLength": 1,
+      "default": "auto"
+    }
+  ],
+  "steps": [
+    {
+      "name": "Render",
+      "parameterSpace": {
+        "taskParameterDefinitions": [
+          {
+            "name": "Frame",
+            "type": "INT",
+            "range": "{{Param.Frames}}"
+          }
+        ]
+      },
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "args": [
+              "launch",
+              "render",
+              "--bundle",
+              "{{Param.BundleRoot}}",
+              "--output",
+              "{{Param.OutputDir}}",
+              "--generated",
+              "{{Param.GeneratedDir}}",
+              "--frame",
+              "{{Task.Param.Frame}}",
+              "--threads",
+              "{{Param.ThreadsPerTask}}",
+              "--openrender-home",
+              "{{Param.OpenRenderHome}}"
+            ],
+            "cancelation": {
+              "mode": "NOTIFY_THEN_TERMINATE",
+              "notifyPeriodInSeconds": 30
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,124 @@
+{
+  "specificationVersion": "jobtemplate-2023-09",
+  "name": "x",
+  "parameterDefinitions": [
+    {
+      "name": "Frames",
+      "type": "STRING",
+      "default": "1-10"
+    }
+  ],
+  "steps": [
+    {
+      "name": "A",
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "cancelation": {
+              "mode": "TERMINATE",
+              "notifyPeriodInSeconds": 30
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "B",
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "cancelation": {
+              "mode": "NOTIFY_THEN_TERMINATE",
+              "notifyPeriodInSeconds": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "C",
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "cancelation": {
+              "mode": "NOTIFY_THEN_TERMINATE",
+              "notifyPeriodInSeconds": 601
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "D",
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "cancelation": {
+              "mode": "KILL"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "E",
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "cancelation": {
+              "mode": "NOTIFY_THEN_TERMINATE",
+              "notifyPeriodInSeconds": 600
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Render",
+      "dependencies": [
+        {
+          "dependsOn": "A"
+        },
+        {
+          "dependsOn": "B"
+        },
+        {
+          "dependsOn": "C"
+        },
+        {
+          "dependsOn": "D"
+        },
+        {
+          "dependsOn": "E"
+        }
+      ],
+      "parameterSpace": {
+        "taskParameterDefinitions": [
+          {
+            "name": "Frame",
+            "type": "INT",
+            "range": "{{Param.Frames}}"
+          }
+        ]
+      },
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "args": [
+              "launch",
+              "render",
+              "--frame",
+              "{{Task.Param.Frame}}"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

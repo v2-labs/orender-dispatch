@@ -1,0 +1,105 @@
+{
+  "specificationVersion": "jobtemplate-2023-09",
+  "name": "x",
+  "parameterDefinitions": [
+    {
+      "name": "Frames",
+      "type": "STRING",
+      "default": "1-10"
+    },
+    {
+      "name": "IntBad",
+      "type": "INT",
+      "default": "abc"
+    },
+    {
+      "name": "StrNum",
+      "type": "STRING",
+      "default": 5
+    },
+    {
+      "name": "Allowed",
+      "type": "INT",
+      "allowedValues": [
+        1,
+        "x"
+      ]
+    },
+    {
+      "name": "StrMin",
+      "type": "STRING",
+      "minValue": 1
+    },
+    {
+      "name": "IntLen",
+      "type": "INT",
+      "minLength": 1
+    },
+    {
+      "name": "StrObj",
+      "type": "STRING",
+      "objectType": "FILE"
+    },
+    {
+      "name": "StrFlow",
+      "type": "STRING",
+      "dataFlow": "IN"
+    },
+    {
+      "name": "IntMax",
+      "type": "INT",
+      "maxValue": "oops"
+    },
+    {
+      "name": "IntFloat",
+      "type": "INT",
+      "default": 1.5
+    }
+  ],
+  "steps": [
+    {
+      "name": "Prep",
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "args": [
+              "launch",
+              "shaders"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Render",
+      "dependencies": [
+        {
+          "dependsOn": "Prep"
+        }
+      ],
+      "parameterSpace": {
+        "taskParameterDefinitions": [
+          {
+            "name": "Frame",
+            "type": "INT",
+            "range": "{{Param.Frames}}"
+          }
+        ]
+      },
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "args": [
+              "launch",
+              "render",
+              "--frame",
+              "{{Task.Param.Frame}}"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
