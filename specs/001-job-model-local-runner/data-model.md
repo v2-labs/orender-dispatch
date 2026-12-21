@@ -221,7 +221,7 @@ Manifest rules:
 - `Install{Home string; Layout SelfContained|FHS|Unknown; Orender, Oshader, Otexmake string;
   SearchDirs map[SearchKind][]string; Version string}`.
 - `Locate(option string, env Getenv, look LookPath, fs StatFS) (Install, error)` follows R2.
-- `ErrNotFound` lists the three places searched.
+- `ErrNotFound` lists the places searched: only the option when it is given (I-1).
 - `ErrIncomplete` (P-27) names the missing install directories: no home or layout, or no
   `shaders`, `displays` or `geometry` directory. The launcher maps both errors to exit 20.
 - `ProbeVersion(ctx, Runner) (string, error)` runs `orender -v` with stdin from `/dev/null` and a

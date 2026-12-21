@@ -65,21 +65,20 @@ var ErrIncomplete = errors.New("openrender: incomplete installation")
 // homeOption is the value of the home option that means "not given".
 const homeOption = "auto"
 
-// Locate finds an openRender installation. It tries, in order, the home option (the value
-// "auto" or an empty string means not given), the ORENDERHOME environment variable and orender
-// on PATH. A place that holds no executable orender is passed over. It returns ErrNotFound when
-// none does, and ErrIncomplete, with the installation found so far, when the one it found lacks
+// Locate finds an openRender installation. A home option that is given (neither "auto" nor
+// empty) is the only place searched, so that a wrong one never selects another installation.
+// Otherwise Locate tries the ORENDERHOME environment variable, passed over when it holds no
+// executable orender, and then orender on PATH. It returns ErrNotFound when it finds none, and ErrIncomplete, with the installation found so far, when the one it found lacks
 // a home or one of the shaders, displays and geometry directories.
 func Locate(option string, env Getenv, look LookPath, stat StatFS) (Install, error) {
-	var tried []string
 	if option != "" && option != homeOption {
-		if install, ok, err := fromHome(option, stat); ok {
-			return install, err
+		install, ok, err := fromHome(option, stat)
+		if !ok {
+			return Install{}, fmt.Errorf("%w: --openrender-home %q holds no executable orender", ErrNotFound, option)
 		}
-		tried = append(tried, fmt.Sprintf("--openrender-home %q (no executable orender there)", option))
-	} else {
-		tried = append(tried, "--openrender-home (not given)")
+		return install, err
 	}
+	tried := []string{"--openrender-home (not given)"}
 	if home := env("ORENDERHOME"); home != "" {
 		if install, ok, err := fromHome(home, stat); ok {
 			return install, err
@@ -112,7 +111,7 @@ func orenderIn(home string, layout Layout) string {
 }
 
 // fromHome builds the installation of a home. ok is false when the home holds no executable
-// orender, so the next place is tried.
+// orender.
 func fromHome(home string, stat StatFS) (install Install, ok bool, err error) {
 	layout := layoutOf(home)
 	orender := orenderIn(home, layout)

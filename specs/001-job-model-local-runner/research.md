@@ -158,8 +158,9 @@ an optional pre-release marker (`src/common/global.h:25-34`, GitHub juvenal/open
 
 - **Lookup order.**
   1. The `--openrender-home <dir>` option. The template passes `{{Param.OpenRenderHome}}`, where the
-     value `auto` means "not given".
-  2. The launcher's own `ORENDERHOME`.
+     value `auto` means "not given". A given home with no executable `orender` is an error naming
+     it (I-1): the next two are not tried.
+  2. The launcher's own `ORENDERHOME`, passed over when it holds no executable `orender`.
   3. `orender` on `PATH`.
 - **From the home to the binary.** `orender` is `<home>/bin/orender` in a self-contained layout. In
   FHS, where the home ends in `share/openRender`, it is `<home>/../../bin/orender`.
@@ -168,7 +169,7 @@ an optional pre-release marker (`src/common/global.h:25-34`, GitHub juvenal/open
   Otherwise there is no home. The launcher then refuses the task with exit 20, naming the
   directories it looked for (R1, P-27).
 - **Failure.** When none of the three finds an executable, the launcher fails before any render. Its
-  message names the three places it searched (spec edge case).
+  message names the places it searched (spec edge case).
 - **Version.** Parse it from the `-v` line, anchored on `Open Rendering Tools (\S+) \(`. Compare it
   to the manifest's version as exact strings. A difference is one warning (FR-028).
 - **Version probe safety.** Run `orender -v` with stdin from `/dev/null` and a 10 s timeout, because

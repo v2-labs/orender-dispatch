@@ -3,6 +3,7 @@ package rib
 import (
 	"bytes"
 	"compress/gzip"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -78,7 +79,7 @@ func TestScanTokenKindsAndSpans(t *testing.T) {
 			procedural = st
 		}
 	}
-	kinds := []TokenKind{String, OpenBracket, String, String, CloseBracket, OpenBracket, Number, Number, Number, Number, Number, Number, CloseBracket}
+	kinds := []TokenKind{String, OpenBracket, String, String, CloseBracket, OpenBracket, CloseBracket}
 	if len(procedural.Tokens) != len(kinds) {
 		t.Fatalf("Procedural has %d tokens, want %d: %+v", len(procedural.Tokens), len(kinds), procedural.Tokens)
 	}
@@ -111,6 +112,42 @@ func TestScanTokenKindsAndSpans(t *testing.T) {
 		if raw := sampleRIB[last.Start:last.End]; raw != `"bar \"q\""` {
 			t.Errorf("escaped string span = %q", raw)
 		}
+	}
+}
+
+// The numbers of an array are checked but not returned: a mesh has millions of them, and
+// nothing reads them. The allocation bound is what keeps a large scene from filling the memory.
+func TestScanKeepsNoArrayNumbers(t *testing.T) {
+	const numbers = 100_000
+	text := []byte("FrameBegin 7\nPoints \"P\" [" + strings.Repeat("0.123456 ", numbers) + "] \"constantwidth\" 2\n")
+	got, err := scanText(text)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("scanText = %d statements, error %v, want 2", len(got), err)
+	}
+	if frame := got[0].Tokens; len(frame) != 1 || frame[0].Text != "7" {
+		t.Errorf("FrameBegin tokens = %+v, want the number 7", frame)
+	}
+	var kinds []TokenKind
+	for _, tok := range got[1].Tokens {
+		kinds = append(kinds, tok.Kind)
+	}
+	if want := []TokenKind{String, OpenBracket, CloseBracket, String, Number}; !slices.Equal(kinds, want) {
+		t.Errorf("Points has %d tokens, want the kinds %v", len(kinds), want)
+	}
+	allocs := testing.AllocsPerRun(1, func() {
+		if _, err := scanText(text); err != nil {
+			t.Error(err)
+		}
+	})
+	if allocs > 100 {
+		t.Errorf("scanning %d array numbers made %.0f allocations, want at most 100", numbers, allocs)
+	}
+}
+
+func TestScanRejectsABadArrayNumber(t *testing.T) {
+	_, err := Scan(strings.NewReader("Points \"P\" [1 2\n1.2.3]\n"))
+	if err == nil || !strings.Contains(err.Error(), "line 2") {
+		t.Fatalf("error = %v, want one that names line 2", err)
 	}
 }
 

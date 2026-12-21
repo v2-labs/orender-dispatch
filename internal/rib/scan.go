@@ -33,7 +33,8 @@ type Token struct {
 	Line  int
 }
 
-// Statement is a request and its arguments. Line is the 1-based line of the request name.
+// Statement is a request and its arguments. Line is the 1-based line of the request name. The
+// numbers inside an array are not among the Tokens: a mesh has millions, and nothing reads them.
 type Statement struct {
 	Name   string
 	Line   int
@@ -82,6 +83,7 @@ type scanner struct {
 func scanText(data []byte) ([]Statement, error) {
 	s := &scanner{data: data, line: 1}
 	var statements []Statement
+	depth := 0
 	for {
 		s.skipSpaceAndComments()
 		if s.pos >= len(s.data) {
@@ -93,13 +95,26 @@ func scanText(data []byte) ([]Statement, error) {
 			return nil, fmt.Errorf("rib: binary RIB is not supported: byte 0x%02x at offset %d (line %d)", c, s.pos, s.line)
 		case isLetter(c):
 			statements = append(statements, Statement{Name: s.identifier(), Line: s.line})
+			depth = 0
 			continue
 		case len(statements) == 0:
 			return nil, fmt.Errorf("rib: line %d: an argument before the first request", s.line)
 		}
+		if depth > 0 && isNumberStart(c) {
+			if _, err := s.number(); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		token, err := s.argument()
 		if err != nil {
 			return nil, err
+		}
+		switch token.Kind {
+		case OpenBracket:
+			depth++
+		case CloseBracket:
+			depth = max(depth-1, 0)
 		}
 		last := &statements[len(statements)-1]
 		last.Tokens = append(last.Tokens, token)
@@ -108,6 +123,10 @@ func scanText(data []byte) ([]Statement, error) {
 
 func isLetter(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_'
+}
+
+func isNumberStart(c byte) bool {
+	return c >= '0' && c <= '9' || c == '-' || c == '+' || c == '.'
 }
 
 func (s *scanner) skipSpaceAndComments() {
@@ -148,18 +167,29 @@ func (s *scanner) argument() (Token, error) {
 			kind = CloseBracket
 		}
 		return Token{Kind: kind, Text: string(c), Start: start, End: s.pos, Line: line}, nil
-	case c >= '0' && c <= '9' || c == '-' || c == '+' || c == '.':
-		for s.pos < len(s.data) && strings.IndexByte("0123456789+-.eE", s.data[s.pos]) >= 0 {
-			s.pos++
+	case isNumberStart(c):
+		text, err := s.number()
+		if err != nil {
+			return Token{}, err
 		}
-		text := string(s.data[start:s.pos])
-		if _, err := strconv.ParseFloat(text, 64); err != nil {
-			return Token{}, fmt.Errorf("rib: line %d: %q is not a number (offset %d)", line, text, start)
-		}
-		return Token{Kind: Number, Text: text, Start: start, End: s.pos, Line: line}, nil
+		return Token{Kind: Number, Text: string(text), Start: start, End: s.pos, Line: line}, nil
 	default:
 		return Token{}, fmt.Errorf("rib: line %d: unexpected character %q at offset %d", line, c, start)
 	}
+}
+
+// number reads and checks a number. It returns a slice of the source, so that a number nobody
+// keeps costs no memory.
+func (s *scanner) number() ([]byte, error) {
+	start := s.pos
+	for s.pos < len(s.data) && strings.IndexByte("0123456789+-.eE", s.data[s.pos]) >= 0 {
+		s.pos++
+	}
+	text := s.data[start:s.pos]
+	if _, err := strconv.ParseFloat(string(text), 64); err != nil {
+		return nil, fmt.Errorf("rib: line %d: %q is not a number (offset %d)", s.line, text, start)
+	}
+	return text, nil
 }
 
 func (s *scanner) str() (Token, error) {

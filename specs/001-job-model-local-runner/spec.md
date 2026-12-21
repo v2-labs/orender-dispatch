@@ -329,7 +329,8 @@ separator), and a local run of a bundle addressed through a mapped path.
   exist after its own attempt, so a stale file must not turn a failed attempt into a success. The
   launcher deletes the task's expected outputs before it starts `orender` (FR-017).
 - `orender` is not found through the option, `ORENDERHOME` or `PATH`: the run fails before any task
-  starts, with a message that names the three places searched.
+  starts, with a message that names the places searched. A given `--openrender-home` with no
+  executable `orender` fails the same way and names that directory: no other place is tried.
 - A `-f` range given to `orender` matches no `FrameBegin` in a sequence RIB: reported as missing
   outputs.
 
@@ -422,7 +423,9 @@ separator), and a local run of a bundle addressed through a mapped path.
 - **FR-018**: The launcher MUST NOT start any command through a shell; every command is an argument
   vector.
 - **FR-019**: The launcher MUST find `orender` through an option, then `ORENDERHOME`, then `PATH`,
-  and MUST fail before starting a render when none finds it.
+  and MUST fail before starting a render when none finds it. When the option is given (not `auto`),
+  it is the only place searched, so a wrong value never selects another install. An `ORENDERHOME`
+  that holds no executable `orender` is passed over for `PATH`.
 
 **Job bundle**
 

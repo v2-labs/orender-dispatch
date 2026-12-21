@@ -128,7 +128,6 @@ func TestLocateLookupOrder(t *testing.T) {
 		{"empty means not given", "", map[string]string{"ORENDERHOME": "/opt/env"}, "/opt/path/bin/orender", "/opt/env", false},
 		{"ORENDERHOME before PATH", "", map[string]string{"ORENDERHOME": "/opt/env", "PATH": "/x"}, "/opt/path/bin/orender", "/opt/env", false},
 		{"PATH last", "", map[string]string{"PATH": "/bin:/usr/bin"}, "/opt/path/bin/orender", "/opt/path", true},
-		{"an option with no orender falls through", "/opt/missing", map[string]string{"ORENDERHOME": "/opt/env"}, "", "/opt/env", false},
 		{"an ORENDERHOME with no orender falls through to PATH", "", map[string]string{"ORENDERHOME": "/opt/missing", "PATH": "/p"}, "/opt/path/bin/orender", "/opt/path", true},
 	}
 	if len(tests) == 0 {
@@ -225,6 +224,27 @@ func TestLocateNotFound(t *testing.T) {
 	}
 	if got.Home != "" || got.Orender != "" {
 		t.Fatalf("a failed lookup returned %+v", got)
+	}
+}
+
+func TestLocateGivenOptionMustHoldOrender(t *testing.T) {
+	envDirs, envExes := selfContainedTree("/opt/env")
+	look := &fakeLook{answer: "/opt/env/bin/orender"}
+	env := fakeEnv(map[string]string{"ORENDERHOME": "/opt/env", "PATH": "/opt/env/bin"})
+	got, err := Locate("/opt/missing", env, look.look, newFakeFS(envDirs, envExes))
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Locate = home %q, error %v, want ErrNotFound", got.Home, err)
+	}
+	for _, part := range []string{"--openrender-home", "/opt/missing"} {
+		if !strings.Contains(err.Error(), part) {
+			t.Errorf("error %q does not name %q", err, part)
+		}
+	}
+	if got.Home != "" || got.Orender != "" {
+		t.Errorf("a failed lookup returned %+v", got)
+	}
+	if look.called {
+		t.Error("PATH was searched although the option was given")
 	}
 }
 
