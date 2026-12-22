@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"testing"
 )
@@ -28,7 +29,41 @@ func Dispatch(mains map[string]func(args []string) int) (handled bool, code int)
 }
 
 func dispatch(mains map[string]func(args []string) int) (handled bool, code int) {
-	name := filepath.Base(os.Args[0])
+	return dispatchAs(os.Args[0], mains, os.Getenv, os.Setenv)
+}
+
+// EnvDepth names the environment variable in which the stubs count how many of them lead to the
+// process that reads it.
+const EnvDepth = "TESTSTUB_DEPTH"
+
+// exitRecursion is the exit status of a stub chain that is too deep, or of the test binary run by
+// a stub.
+const exitRecursion = 70
+
+// maxDepth is the longest chain of stubs.
+const maxDepth = 8
+
+// dispatchAs is dispatch for a program started as argv0, over an environment it reads and sets.
+func dispatchAs(argv0 string, mains map[string]func(args []string) int, getenv func(string) string, setenv func(string, string) error) (handled bool, code int) {
+	name := filepath.Base(argv0)
+	depth, _ := strconv.Atoi(getenv(EnvDepth))
+	_, hasMain := mains[name]
+	isStub := hasMain || name == grandchildName
+	// The stubs count themselves in EnvDepth, which every process they start inherits: a stub
+	// past maxDepth is refused, and so is the test binary itself when a stub started it (a
+	// runner that started os.Executable() instead of the symlinked tool would otherwise run the
+	// whole suite again, in every process it started).
+	switch {
+	case isStub && depth >= maxDepth:
+		fmt.Fprintf(os.Stderr, "teststub: %q refused: %d stubs deep (limit %d)\n", name, depth, maxDepth)
+		return true, exitRecursion
+	case !isStub && !isTool(name) && depth > 0:
+		fmt.Fprintf(os.Stderr, "teststub: the test binary %q was started by a stub (depth %d) and is refused: start the symlinked tool, not os.Executable()\n", name, depth)
+		return true, exitRecursion
+	}
+	if isStub {
+		_ = setenv(EnvDepth, strconv.Itoa(depth+1))
+	}
 	if name == grandchildName {
 		return true, grandchild(os.Args[1:])
 	}
@@ -42,6 +77,15 @@ func dispatch(mains map[string]func(args []string) int) (handled bool, code int)
 		}
 	}
 	return false, 0
+}
+
+func isTool(name string) bool {
+	for _, tool := range toolNames() {
+		if name == tool {
+			return true
+		}
+	}
+	return false
 }
 
 func toolNames() []string {

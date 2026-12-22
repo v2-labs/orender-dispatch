@@ -10,6 +10,7 @@ import (
 
 	"github.com/v2-labs/orender-dispatch/internal/launcher"
 	"github.com/v2-labs/orender-dispatch/internal/openrender"
+	"github.com/v2-labs/orender-dispatch/internal/runner"
 )
 
 // programName is the name usage text and messages start with.
@@ -44,6 +45,15 @@ type Deps struct {
 	// Notify subscribes to signals and returns the channel they arrive on and a function that
 	// unsubscribes (signal.Notify and signal.Stop). The default delivers none.
 	Notify func(sigs ...os.Signal) (<-chan os.Signal, func())
+
+	// Starter starts the launcher of every task of a run. The default starts nothing.
+	Starter runner.ProcessStarter
+	// Executable is the path run starts as the launcher of a task, in place of the command
+	// orender-dispatch of the template (P-21). It is never looked up on the PATH. The default is
+	// empty, and run then fails.
+	Executable string
+	// NumCPU is the number of cores run sizes its processes and threads by. The default is 1.
+	NumCPU func() int
 }
 
 // command is one entry of the command table. A command with sub is a group that only selects

@@ -47,6 +47,12 @@ func (d Deps) withDefaults() Deps {
 	if d.Environ == nil {
 		d.Environ = func() []string { return nil }
 	}
+	if d.Starter == nil {
+		d.Starter = noStarter{}
+	}
+	if d.NumCPU == nil {
+		d.NumCPU = func() int { return 1 }
+	}
 	if d.Notify == nil {
 		d.Notify = func(...os.Signal) (<-chan os.Signal, func()) { return nil, func() {} }
 	}
