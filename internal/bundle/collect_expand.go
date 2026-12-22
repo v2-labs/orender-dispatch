@@ -66,7 +66,8 @@ func expandInto(out *[]located, file string, statements []rib.Statement, source 
 			}
 		}
 		if len(*out) >= limit {
-			return &sourceError{File: file, Line: st.Line, Message: fmt.Sprintf("the archives expand to more than %d statements, the limit of one scene", limit)}
+			return &SceneRuleError{Rule: RuleArchiveExpansion, Message: fmt.Sprintf(
+				"%s:%d: the archives expand to more than %d statements, the limit of one scene", file, st.Line, limit)}
 		}
 		*out = append(*out, located{Statement: st, File: file})
 	}
@@ -79,10 +80,11 @@ type sceneReader struct {
 	cache       map[string][]rib.Statement
 	mainDir     string
 	sharedRoots []string
+	limit       int // the most statements one scene may expand to
 }
 
 func newSceneReader(mainDir string, sharedRoots []string) *sceneReader {
-	return &sceneReader{cache: map[string][]rib.Statement{}, mainDir: mainDir, sharedRoots: sharedRoots}
+	return &sceneReader{cache: map[string][]rib.Statement{}, mainDir: mainDir, sharedRoots: sharedRoots, limit: maxExpandedStatements}
 }
 
 // read returns the statements of a RIB file.
@@ -107,9 +109,9 @@ func (s *sceneReader) read(file string) ([]rib.Statement, error) {
 // statements answers it, as it answers collect's copy.
 func (s *sceneReader) source(lk *lookup) archiveSource {
 	return func(including, name string) (string, []rib.Statement, bool) {
-		file, ok := lk.find(including, name, kindArchive)
-		if !ok {
-			return "", nil, false
+		file, how := lk.find(including, name, kindArchive)
+		if how != found {
+			return "", nil, false // a file under a shared root is left alone, and not followed
 		}
 		statements, err := s.read(file)
 		return file, statements, err == nil
@@ -126,7 +128,7 @@ func (s *sceneReader) expand(file string) ([]located, error) {
 	if err != nil {
 		return nil, err
 	}
-	return expandArchives(abs, statements, s.source(newLookup(s.mainDir, s.sharedRoots, statements)))
+	return expandArchivesLimit(abs, statements, s.source(newLookup(s.mainDir, s.sharedRoots, statements)), s.limit)
 }
 
 // sourceError is a failure at a place in a source file. It is reported once, however deep the

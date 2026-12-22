@@ -353,8 +353,8 @@ func (r *ribRewriter) archive(st rib.Statement, tok rib.Token) (string, bool) {
 		if r.underSharedRoot(name) {
 			return "", false
 		}
-		src, found := r.lookup.find(r.file, name, kindArchive)
-		if !found {
+		src, how := r.lookup.find(r.file, name, kindArchive)
+		if how != found {
 			return r.fail(tok.Line, "%s %q: the file does not exist", label, name)
 		}
 		dst := path.Join(SceneDir, filepath.Base(name))
@@ -367,8 +367,11 @@ func (r *ribRewriter) archive(st rib.Statement, tok rib.Token) (string, bool) {
 	if name == "" || hasDotDot(name) || pathProblem(name) != "" {
 		return r.fail(tok.Line, "%s %q: a relative archive name must not be empty or hold a \"..\" component", label, name)
 	}
-	src, found := r.lookup.find(r.file, name, kindArchive)
-	if !found {
+	src, how := r.lookup.find(r.file, name, kindArchive)
+	if how == shared {
+		return "", false
+	}
+	if how != found {
 		return r.fail(tok.Line, "%s %q: not found in the main scene's directory, beside the including file or in the scene's archive search path (looked for %s)", label, name, src)
 	}
 	dst := path.Join(SceneDir, name)
@@ -422,9 +425,9 @@ func (r *ribRewriter) parameter(tok rib.Token) (string, bool) {
 		}
 		return dst, true
 	}
-	src, found := r.lookup.find(r.file, value, kindTexture)
-	if !found {
-		return "", false
+	src, how := r.lookup.find(r.file, value, kindTexture)
+	if how != found {
+		return "", false // no file, or one under a shared root: left as written
 	}
 	if hasDotDot(value) || pathProblem(value) != "" {
 		return r.fail(tok.Line, "%q names a file outside the including file's directory: make the reference absolute or move the file", value)

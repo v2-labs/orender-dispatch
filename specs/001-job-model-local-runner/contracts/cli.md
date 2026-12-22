@@ -62,7 +62,8 @@ it understands, and writes `manifest.json`, `template.json` and `parameter_value
 Collect ends by running the same checks as `bundle verify` and exits 3 when they fail. The bundle
 it leaves is then incomplete and can be inspected.
 
-Two rules stop collect earlier (D4): `output-collision` and `sequence-without-framebegin`. It exits
+Three rules stop collect earlier (D4): `output-collision`, `sequence-without-framebegin` and
+`archive-expansion` (the archives of a scene expand to more than 10 million statements). It exits
 3 before it writes a manifest, and `--out` is left as it was. The message on stderr names the rule
 id and the files. A sequence with no `FrameBegin` stops the same way with or without `--frames`.
 

@@ -144,8 +144,12 @@ of research R4.
   2. the directory of the file that holds the reference;
   3. for a bare name only, each absolute element of the scene's own `Option "searchpath"` of the
      matching kind, in the order the scene sets them: `archive` for `ReadArchive` and
-     `DelayedReadArchive`, `texture` for string parameters. An element under a `shared_roots` entry
-     is not searched.
+     `DelayedReadArchive`, `texture` for string parameters.
+
+  The lookup stops at the first match. A match inside a search path element under a `shared_roots`
+  entry ends it with "leave alone": the name stays as written, nothing is copied and the archive
+  is not followed, as for an absolute path under a shared root. The element stays as written, so
+  the render host reaches it. `bundle verify` reports nothing for such a name.
 
   The scene's own `Option "searchpath"` means the statements of the scene RIB the reference is
   reached from, not options set inside archives. A file found through step 3 is copied like any
@@ -158,10 +162,13 @@ of research R4.
   and `DynamicLoad` are.
 - **Archive expansion.** `ReadArchive` is executed inline by `orender`, so collect and verify expand
   it in place to learn the `Display` and `FrameBegin` statements of a frame. The expansion fails
-  with a clear error past 10 million expanded statements in one scene (a named constant). Verify
-  reports it as the rule `archive-expansion`; collect stops with the error.
+  past 10 million expanded statements in one scene (a named constant). The error names the file,
+  the line and the limit. Verify reports it as the rule `archive-expansion`. Collect stops with
+  exit 3 and the same rule id, before it writes a manifest, like the two rules of the early stop
+  below.
 - **Early stop (D4).** Collect stops, before it writes a manifest or anything else into `--out`,
-  with exit 3 when the scene breaks one of two rules: `output-collision` (two frames name the same
+  with exit 3 when the scene breaks one of two rules (and when the archive expansion passes its
+  limit, above): `output-collision` (two frames name the same
   output file) and `sequence-without-framebegin` (the layout is `sequence` and the RIB has no
   `FrameBegin`, with or without `--frames`). The message names the rule id and the files. It does
   not suggest `--frames`. The `ri.tif` placeholder of a frame with no `Display` is not a collision;

@@ -120,16 +120,82 @@ func TestAssetsDoNotSearchTheSearchPathForANameWithADirectory(t *testing.T) {
 	}
 }
 
-func TestAssetsLeaveASearchPathElementUnderASharedRootOutOfTheLookup(t *testing.T) {
+func TestAssetsLeaveABareNameFoundOnlyUnderASharedRootAsWritten(t *testing.T) {
 	shared := t.TempDir()
-	writeTree(t, shared, map[string]string{"z.rib": "z\n"})
+	writeTree(t, shared, map[string]string{"z.rib": "z\n", "t.tex": "t"})
 	src := sourceTree(t, map[string]string{
-		"main.rib": "Option \"searchpath\" \"archive\" [\"" + shared + "\"]\nReadArchive \"z.rib\"\n",
+		"main.rib": "Option \"searchpath\" \"string archive\" [\"" + shared + "\"]\n" +
+			"Option \"searchpath\" \"string texture\" [\"" + shared + "\"]\n" +
+			"ReadArchive \"z.rib\"\nSurface \"p\" \"string t\" [\"t.tex\"]\n",
 	})
 	root := newBundleRoot(t)
-	err := newAssets(root, []string{shared}).addRIB(filepath.Join(src, "main.rib"), "scene/shot.0001.rib")
-	if err == nil || !strings.Contains(err.Error(), "z.rib") {
-		t.Fatalf("error = %v, want one that names z.rib: the element is a shared root, left as written", err)
+	if err := newAssets(root, []string{shared}).addRIB(filepath.Join(src, "main.rib"), "scene/shot.0001.rib"); err != nil {
+		t.Fatalf("addRIB: %v", err)
+	}
+	if got, want := readFile(t, filepath.Join(root, "scene/shot.0001.rib")), readFile(t, filepath.Join(src, "main.rib")); got != want {
+		t.Fatalf("the scene was changed:\n got: %q\nwant: %q", got, want)
+	}
+	if got := treeFiles(t, root); !slices.Equal(got, []string{"scene/shot.0001.rib"}) {
+		t.Fatalf("the bundle holds %v, want the scene alone: nothing is copied from a shared root", got)
+	}
+}
+
+func TestAssetsTheLookupStopsAtTheFirstMatchEvenUnderASharedRoot(t *testing.T) {
+	shared, other := t.TempDir(), t.TempDir()
+	writeTree(t, shared, map[string]string{"z.rib": "shared z\n"})
+	writeTree(t, other, map[string]string{"z.rib": "other z\n"})
+	src := sourceTree(t, map[string]string{
+		"main.rib": "Option \"searchpath\" \"string archive\" [\"" + shared + ":" + other + "\"]\nReadArchive \"z.rib\"\n",
+	})
+	root := newBundleRoot(t)
+	if err := newAssets(root, []string{shared}).addRIB(filepath.Join(src, "main.rib"), "scene/shot.0001.rib"); err != nil {
+		t.Fatalf("addRIB: %v", err)
+	}
+	if got := treeFiles(t, root); !slices.Equal(got, []string{"scene/shot.0001.rib"}) {
+		t.Fatalf("the bundle holds %v: the shared-root match comes first and ends the lookup", got)
+	}
+}
+
+func TestCollectOfANameFoundOnlyUnderASharedRootVerifiesClean(t *testing.T) {
+	shared := t.TempDir()
+	writeTree(t, shared, map[string]string{"z.rib": "Sphere 1 -1 1 360\n", "t.tex": "t"})
+	_, report, err := collectSources(t, map[string]string{
+		"shot.0001.rib": "Option \"searchpath\" \"string archive\" [\"" + shared + "\"]\n" +
+			"Option \"searchpath\" \"string texture\" [\"" + shared + "\"]\n" +
+			"FrameBegin 1\nDisplay \"output/s.#4f.tif\" \"file\" \"rgba\"\nReadArchive \"z.rib\"\n" +
+			"Surface \"p\" \"string t\" [\"t.tex\"]\nFrameEnd\n",
+	}, func(o *CollectOptions) { o.SharedRoots = []string{shared} }, "shot.0001.rib")
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if !report.Valid() || len(report.RuleViolations) != 0 || len(report.AbsolutePaths) != 0 {
+		t.Fatalf("verify reports something: %+v", report)
+	}
+}
+
+func TestSceneReaderStopsPastItsBudgetWithASceneRuleError(t *testing.T) {
+	src := sourceTree(t, map[string]string{
+		"main.rib": "ReadArchive \"a.rib\"\nReadArchive \"a.rib\"\n",
+		"a.rib":    "Sphere 1 -1 1 360\nSphere 1 -1 1 360\nSphere 1 -1 1 360\n",
+	})
+	reader := newSceneReader(src, nil)
+	reader.limit = 4
+	_, err := reader.expand(filepath.Join(src, "main.rib"))
+	if !errors.Is(err, ErrSceneRule) {
+		t.Fatalf("error = %v, want ErrSceneRule", err)
+	}
+	var rule *SceneRuleError
+	if !errors.As(err, &rule) || rule.Rule != RuleArchiveExpansion {
+		t.Fatalf("error = %v, want the rule %s", err, RuleArchiveExpansion)
+	}
+	for _, want := range []string{"a.rib:", "4", RuleArchiveExpansion} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the message does not hold %q: %s", want, err)
+		}
+	}
+	reader.limit = 6
+	if _, err := reader.expand(filepath.Join(src, "main.rib")); err != nil {
+		t.Fatalf("within the budget: %v", err)
 	}
 }
 

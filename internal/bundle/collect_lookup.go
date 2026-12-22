@@ -96,12 +96,25 @@ func searchPaths(statements []rib.Statement) map[string][]string {
 	return paths
 }
 
-// find returns the file the name refers to, and true when a regular file is there. When none is,
-// it returns the place beside the including file, for the error message. An element of a search
-// path under a shared root is not searched: the launcher's search path reaches it as written.
-func (l *lookup) find(including, name, kind string) (string, bool) {
+// foundIn says how a lookup ended.
+type foundIn int
+
+const (
+	notFound foundIn = iota // no file: the path returned is the place beside the including file
+	found                   // a regular file at the path returned
+	shared                  // a file in a search path element under a shared root: leave the name alone
+)
+
+// find returns the file the name refers to and how the lookup ended. It stops at the first
+// match. A match in a search path element under a shared root ends it with shared: the name is
+// left as written and nothing is copied, because the render host reaches the element as written.
+// Without a match it returns the place beside the including file, for the error message.
+func (l *lookup) find(including, name, kind string) (string, foundIn) {
 	if strings.HasPrefix(name, "/") {
-		return filepath.Clean(name), regularFile(name)
+		if regularFile(name) {
+			return filepath.Clean(name), found
+		}
+		return filepath.Clean(name), notFound
 	}
 	beside := filepath.Join(filepath.Dir(including), filepath.FromSlash(name))
 	var candidates []string
@@ -109,17 +122,20 @@ func (l *lookup) find(including, name, kind string) (string, bool) {
 		candidates = append(candidates, filepath.Join(l.mainDir, filepath.FromSlash(name)))
 	}
 	candidates = append(candidates, beside)
+	for _, candidate := range candidates {
+		if regularFile(candidate) {
+			return candidate, found
+		}
+	}
 	if !strings.Contains(name, "/") {
 		for _, element := range l.paths[kind] {
-			if !underRoots(l.sharedRoots, element) {
-				candidates = append(candidates, filepath.Join(element, name))
+			if candidate := filepath.Join(element, name); regularFile(candidate) {
+				if underRoots(l.sharedRoots, element) {
+					return candidate, shared
+				}
+				return candidate, found
 			}
 		}
 	}
-	for _, candidate := range candidates {
-		if regularFile(candidate) {
-			return candidate, true
-		}
-	}
-	return beside, false
+	return beside, notFound
 }

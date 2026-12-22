@@ -224,7 +224,7 @@ func (v *verifier) scene(actual []FileEntry) error {
 			}
 			expanded, err := v.expand(parsed)
 			if err != nil {
-				v.violate(Violation{Rule: RuleArchiveExpansion, File: file, Message: err.Error()})
+				v.violate(expansionViolation(file, err))
 				continue
 			}
 			found, findings := displayOutputs(expanded, LayoutPerFrame, []int{frame})
@@ -262,7 +262,7 @@ func isRIBName(name string) bool {
 func (v *verifier) sequence(parsed *ribFile, frames []int, outputs map[int][]string) {
 	expanded, err := v.expand(parsed)
 	if err != nil {
-		v.violate(Violation{Rule: RuleArchiveExpansion, File: parsed.path, Message: err.Error()})
+		v.violate(expansionViolation(parsed.path, err))
 		return
 	}
 	blocks := frameNumbers(expanded)
@@ -404,6 +404,16 @@ func (v *verifier) archiveSource(_, name string) (string, []rib.Statement, bool)
 		return "", nil, false
 	}
 	return file, parsed.statements, true
+}
+
+// expansionViolation turns the error of an expansion into the rule that reports it.
+func expansionViolation(file string, err error) Violation {
+	message := err.Error()
+	var rule *SceneRuleError
+	if errors.As(err, &rule) {
+		message = rule.Message
+	}
+	return Violation{Rule: RuleArchiveExpansion, File: file, Message: message}
 }
 
 // expand returns the statements of a scene RIB with its archives expanded in place.
