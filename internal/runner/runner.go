@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/v2-labs/orender-dispatch/internal/progress"
+	"github.com/v2-labs/orender-dispatch/internal/runstate"
 )
 
 // The exit statuses of a run that has run (contracts/cli.md).
@@ -40,6 +41,10 @@ type Config struct {
 	Installed, BundleVersion string
 	// VersionError is why Installed is unknown, when asking the install for it failed.
 	VersionError string
+	// Store keeps the state of the run after every attempt; nil keeps none. Opened is what
+	// OpenState made of the state an earlier run left, which the run starts from.
+	Store  StateStore
+	Opened *Opened
 }
 
 // Summary is how a run ended.
@@ -47,6 +52,9 @@ type Summary struct {
 	ExitCode int
 	Counts   progress.Counts
 	Duration time.Duration
+	// StateError is the first error of saving the run state, nil when every save worked. A run
+	// goes on when one fails: the exit status is the tasks'.
+	StateError error
 }
 
 // Runner runs a graph of tasks.
@@ -70,7 +78,7 @@ func (r *Runner) Run(ctx context.Context, g *Graph) Summary {
 	tasks := g.Tasks()
 	r.emit(&progress.RunEvent{
 		State: progress.StateStarted, Bundle: r.cfg.Bundle, Processes: r.cfg.Options.Processes,
-		Threads: r.cfg.Options.Threads, TasksTotal: len(tasks),
+		Threads: r.cfg.Options.Threads, TasksTotal: len(tasks), Resumed: r.cfg.Opened != nil && r.cfg.Opened.Resumed,
 	})
 	r.warnings()
 	for _, s := range steps {
@@ -81,36 +89,112 @@ func (r *Runner) Run(ctx context.Context, g *Graph) Summary {
 		byID[t.ID] = t
 		r.emit(&progress.TaskEvent{Step: t.Step, TaskID: t.ID, Frames: t.Frames, State: progress.StateQueued})
 	}
+	keep := newKeeper(r.cfg)
+	if r.cfg.Opened != nil {
+		for _, id := range r.cfg.Opened.Skip {
+			t := byID[id]
+			r.emit(&progress.TaskEvent{Step: t.Step, TaskID: id, Frames: t.Frames, State: progress.StateSkipped, Reason: ReasonOutputsMatch})
+			r.emitChanges(g, g.Skip(id), byID, nil)
+		}
+	}
 
+	// A worker sends the result of an attempt; a waiter sends that the back-off after one ended.
+	// Both are received by this goroutine alone, which owns the graph and emits every event.
 	type finished struct {
-		id  string
-		res Result
+		id      string
+		n       int
+		res     Result
+		outputs []runstate.Output
+	}
+	type due struct {
+		id      string
+		n       int
+		aborted bool
 	}
 	results := make(chan finished)
+	dues := make(chan due)
 	var wg sync.WaitGroup
-	running, cancelled, interrupted := 0, false, false
+	// running counts the attempts in a process, waiting the tasks in a back-off (they hold no
+	// process slot) and pending the retries whose back-off ended and that wait for a slot.
+	running, waiting, cancelled, interrupted := 0, 0, false, false
+	type retry struct {
+		id string
+		n  int
+	}
+	var pending []retry
+	// last is the latest attempt of a task that has another one coming.
+	type lastAttempt struct {
+		n   int
+		res Result
+	}
+	last := map[string]lastAttempt{}
+	start := func(task Task, n int) {
+		r.emit(r.startedEvent(task, n))
+		running++
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res := r.attempt(ctx, task, n, r.graceOf(task))
+			var outputs []runstate.Output
+			if keep != nil && res.Reason == ResultOK {
+				var err error
+				if outputs, err = describeOutputs(r.cfg.BundleRoot, task); err != nil {
+					res.Reason, res.ExitCode, res.Detail = ResultStartError, nil, "recording the outputs: "+err.Error()
+				}
+			}
+			results <- finished{task.ID, n, res, outputs}
+		}()
+	}
+	backoff := func(id string, next int, d time.Duration) {
+		waiting++
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			select {
+			case <-r.cfg.Clock.After(d):
+				dues <- due{id, next, false}
+			case <-ctx.Done():
+				dues <- due{id, next, true}
+			}
+		}()
+	}
+	// abandon ends a task that was to have another attempt: it was cancelled, with the result of
+	// the attempt it had.
+	abandon := func(id string) {
+		l, t := last[id], byID[id]
+		delete(last, id)
+		r.emit(&progress.TaskEvent{
+			Step: t.Step, TaskID: id, Frames: t.Frames, State: progress.StateCancelled, Attempt: l.n, Result: l.res.Event(), Reason: ReasonUserCancelled,
+		})
+		keep.cancelled(id)
+		r.emitChanges(g, g.Finish(id, progress.StateCancelled, ReasonUserCancelled), byID, keep)
+	}
 	// cancel ends the run: nothing more starts and what has not started is cancelled.
 	cancel := func() {
 		cancelled = true
-		r.emitChanges(g, g.CancelQueued(ReasonRunCancelled), byID)
+		r.emitChanges(g, g.CancelQueued(ReasonRunCancelled), byID, keep)
+		for _, p := range pending {
+			abandon(p.id)
+		}
+		pending = nil
 	}
 	for !g.Done() {
 		for !cancelled && running < max(1, r.cfg.Options.Processes) {
+			if len(pending) > 0 {
+				p := pending[0]
+				pending = pending[1:]
+				start(byID[p.id], p.n)
+				continue
+			}
 			ready := g.Ready()
 			if len(ready) == 0 {
 				break
 			}
 			task := byID[ready[0]]
 			r.emitStepStates(g.Begin(task.ID))
-			r.emit(r.startedEvent(task))
-			running++
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				results <- finished{task.ID, r.attempt(ctx, task, 1, r.graceOf(task))}
-			}()
+			start(task, 1)
 		}
-		if running == 0 {
+		if running == 0 && waiting == 0 {
 			if !cancelled && ctx.Err() != nil {
 				cancel()
 				continue
@@ -124,14 +208,45 @@ func (r *Runner) Run(ctx context.Context, g *Graph) Summary {
 		select {
 		case f := <-results:
 			running--
-			if r.finish(g, byID[f.id], f.res, byID) {
+			task := byID[f.id]
+			if f.res.Reason != ResultOK && !f.res.Interrupted && f.n < task.MaxAttempts {
+				wait := Backoff(f.n)
+				ms := wait.Milliseconds()
+				r.emit(&progress.TaskEvent{
+					Step: task.Step, TaskID: task.ID, Frames: task.Frames, State: progress.StateRetried, Attempt: f.n, Result: f.res.Event(), BackoffMS: &ms,
+				})
+				last[f.id] = lastAttempt{f.n, f.res}
+				keep.attemptEnded(task, f.n, f.res, runstate.TaskRetrying, nil)
+				backoff(f.id, f.n+1, wait)
+				continue
+			}
+			if f.res.Interrupted && !cancelled {
+				cancel()
+			}
+			if r.finish(g, keep, task, f.n, f.res, f.outputs, byID) {
 				interrupted = true
 			}
+		case d := <-dues:
+			waiting--
+			if d.aborted || cancelled || ctx.Err() != nil {
+				if !cancelled {
+					cancel()
+				}
+				abandon(d.id)
+				continue
+			}
+			delete(last, d.id)
+			pending = append(pending, retry{d.id, d.n})
 		case <-done:
 			cancel()
 		}
 	}
 	wg.Wait()
+
+	var stateErr error
+	if keep != nil {
+		stateErr = keep.err
+	}
 
 	// 0 only when every task succeeded or was skipped; otherwise 5 for a run the user cancelled
 	// and 4 for the rest. The counts decide, so a task that ended any other way never gives 0.
@@ -147,7 +262,7 @@ func (r *Runner) Run(ctx context.Context, g *Graph) Summary {
 	duration := r.cfg.Clock.Now().Sub(began)
 	ms := duration.Milliseconds()
 	r.emit(&progress.RunEvent{State: state, Counts: &counts, DurationMS: &ms, ExitCode: &exit})
-	return Summary{ExitCode: exit, Counts: counts, Duration: duration}
+	return Summary{ExitCode: exit, Counts: counts, Duration: duration, StateError: stateErr}
 }
 
 // graceOf is the grace period of a task: --grace, else the step's own.
@@ -158,21 +273,27 @@ func (r *Runner) graceOf(task Task) time.Duration {
 	return task.Grace
 }
 
-func (r *Runner) startedEvent(task Task) *progress.TaskEvent {
+func (r *Runner) startedEvent(task Task, n int) *progress.TaskEvent {
+	stdout, stderr := attemptLogs(task, n)
+	return &progress.TaskEvent{
+		Step: task.Step, TaskID: task.ID, Frames: task.Frames, State: progress.StateStarted, Attempt: n, MaxAttempts: task.MaxAttempts,
+		Logs: &progress.Logs{Stdout: stdout, Stderr: stderr},
+	}
+}
+
+// attemptLogs are the paths, relative to the run directory, of the two log files of attempt n.
+func attemptLogs(task Task, n int) (stdout, stderr string) {
 	name := "task"
 	if len(task.Frames) == 1 {
 		name = fmt.Sprintf("frame=%d", task.Frames[0])
 	}
 	prefix := path.Join("logs", task.Step, name)
-	return &progress.TaskEvent{
-		Step: task.Step, TaskID: task.ID, Frames: task.Frames, State: progress.StateStarted, Attempt: 1, MaxAttempts: task.MaxAttempts,
-		Logs: &progress.Logs{Stdout: prefix + "/attempt-1.stdout.log", Stderr: prefix + "/attempt-1.stderr.log"},
-	}
+	return fmt.Sprintf("%s/attempt-%d.stdout.log", prefix, n), fmt.Sprintf("%s/attempt-%d.stderr.log", prefix, n)
 }
 
-// finish records the end of a task's only attempt and emits what it caused. It reports whether
+// finish records the end of a task's last attempt, number n, and emits what it caused. It reports whether
 // the attempt was ended because the run was cancelled.
-func (r *Runner) finish(g *Graph, task Task, res Result, byID map[string]Task) (interrupted bool) {
+func (r *Runner) finish(g *Graph, keep *keeper, task Task, n int, res Result, outputs []runstate.Output, byID map[string]Task) (interrupted bool) {
 	state, reason, stepReason := progress.StateSucceeded, "", ""
 	switch {
 	case res.Reason == ResultOK:
@@ -182,18 +303,23 @@ func (r *Runner) finish(g *Graph, task Task, res Result, byID map[string]Task) (
 		state, stepReason = progress.StateFailed, fmt.Sprintf("task %s failed: %s", task.ID, res.Reason)
 	}
 	r.emit(&progress.TaskEvent{
-		Step: task.Step, TaskID: task.ID, Frames: task.Frames, State: state, Attempt: 1, Result: res.Event(), Reason: reason,
+		Step: task.Step, TaskID: task.ID, Frames: task.Frames, State: state, Attempt: n, Result: res.Event(), Reason: reason,
 	})
-	r.emitChanges(g, g.Finish(task.ID, state, stepReason), byID)
+	keep.attemptEnded(task, n, res, state, outputs)
+	r.emitChanges(g, g.Finish(task.ID, state, stepReason), byID, keep)
 	return res.Interrupted
 }
 
-func (r *Runner) emitChanges(g *Graph, c Changes, byID map[string]Task) {
+// emitChanges emits what a change of the graph caused, and records the tasks it cancelled.
+func (r *Runner) emitChanges(g *Graph, c Changes, byID map[string]Task, keep *keeper) {
+	var ids []string
 	for _, x := range c.Cancelled {
 		t := byID[x.ID]
+		ids = append(ids, x.ID)
 		r.emit(&progress.TaskEvent{Step: t.Step, TaskID: t.ID, Frames: t.Frames, State: progress.StateCancelled, Reason: x.Reason})
 	}
 	r.emitStepStates(c.Steps)
+	keep.cancelled(ids...)
 }
 
 func (r *Runner) emitStepStates(changes []StepChange) {

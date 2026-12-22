@@ -150,10 +150,12 @@ func (p simProcess) Wait() (ExitStatus, error) {
 	return ExitStatus{Exited: r.Exited, ExitCode: r.ExitCode, Signal: r.Signal}, err
 }
 
-// stepClock is a Clock that advances one second each time it is read.
+// stepClock is a Clock that advances one second each time it is read and never sleeps: After
+// answers at once and keeps the durations it was asked to wait.
 type stepClock struct {
-	mu sync.Mutex
-	t  time.Time
+	mu     sync.Mutex
+	t      time.Time
+	waited []time.Duration
 }
 
 func newStepClock() *stepClock { return &stepClock{t: time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)} }
@@ -163,4 +165,20 @@ func (c *stepClock) Now() time.Time {
 	defer c.mu.Unlock()
 	c.t = c.t.Add(time.Second)
 	return c.t
+}
+
+func (c *stepClock) After(d time.Duration) <-chan time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.waited = append(c.waited, d)
+	ch := make(chan time.Time, 1)
+	ch <- c.t
+	return ch
+}
+
+// waits are the durations After was asked to wait, in order.
+func (c *stepClock) waits() []time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]time.Duration(nil), c.waited...)
 }

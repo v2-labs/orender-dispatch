@@ -300,7 +300,9 @@ func TestRunFailedTasksAreNeverSuccesses(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRunRig(t, "bundle", tc.script, nil)
-			args := append(capacity(t, 2, 2), tc.extra...)
+			// --retries 0: these tests are about how one attempt ends, not about retrying it.
+			args := append(capacity(t, 2, 2), "--retries", "0")
+			args = append(args, tc.extra...)
 			args = append(args, "--openrender-home", r.home, r.dir)
 			got := r.run(t, r.deps(), args...)
 			if got.code != 4 {
@@ -334,7 +336,8 @@ func TestRunAFrameThatWritesNothingFailsOnItsMissingOutput(t *testing.T) {
 	// The stub exits 0 and writes nothing for every frame, as an orender whose -f range matched
 	// no frame does (spec edge case).
 	r := newRunRig(t, "bundle", teststub.Script{}, nil)
-	got := r.run(t, r.deps(), append(capacity(t, 2, 2), "--openrender-home", r.home, r.dir)...)
+	// --retries 0: the test is about how one attempt ends, not about retrying it.
+	got := r.run(t, r.deps(), append(capacity(t, 2, 2), "--retries", "0", "--openrender-home", r.home, r.dir)...)
 	if got.code != 4 || strings.Count(got.stderr, "): missing_output") != 3 || !strings.Contains(got.stderr, "output/shot.0001.tif") {
 		t.Errorf("exit %d\n%s", got.code, got.stderr)
 	}

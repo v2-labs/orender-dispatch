@@ -3,6 +3,7 @@ package runner
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -41,6 +42,7 @@ type ParamInput struct {
 type Params struct {
 	defs   map[string]jobmodel.ParameterDefinition
 	values map[string]string // the effective value as text; a PATH is joined and cleaned
+	given  map[string]string // the effective value as it was given, before a PATH is joined
 	mapper PathMapper
 }
 
@@ -48,7 +50,7 @@ type Params struct {
 // override. A value is checked against its definition, and a name the template does not define
 // is an error that wraps ErrParam.
 func NewParams(in ParamInput) (*Params, error) {
-	p := &Params{defs: map[string]jobmodel.ParameterDefinition{}, values: map[string]string{}, mapper: in.Mapper}
+	p := &Params{defs: map[string]jobmodel.ParameterDefinition{}, values: map[string]string{}, given: map[string]string{}, mapper: in.Mapper}
 	if p.mapper == nil {
 		p.mapper = identityMapper{}
 	}
@@ -72,6 +74,7 @@ func NewParams(in ParamInput) (*Params, error) {
 		if err := checkValue(def, text); err != nil {
 			return nil, err
 		}
+		p.given[def.Name] = text
 		if def.Type == jobmodel.ParameterPath {
 			text = joinBundle(in.BundleRoot, text)
 		}
@@ -195,6 +198,11 @@ func (p *Params) Raw(name string) (string, bool) {
 	v, ok := p.values[name]
 	return v, ok
 }
+
+// Given is every effective value as text, as it was given: a PATH value is not joined with the
+// bundle directory, so the same job gives the same values wherever the bundle is. The identity of
+// a run is made from it.
+func (p *Params) Given() map[string]string { return maps.Clone(p.given) }
 
 // Int is the effective value of an INT parameter.
 func (p *Params) Int(name string) (int, bool) {

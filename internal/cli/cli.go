@@ -54,6 +54,8 @@ type Deps struct {
 	Executable string
 	// NumCPU is the number of cores run sizes its processes and threads by. The default is 1.
 	NumCPU func() int
+	// Entropy is where a new run's identifier comes from. The default is crypto/rand.
+	Entropy io.Reader
 }
 
 // command is one entry of the command table. A command with sub is a group that only selects

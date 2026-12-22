@@ -46,14 +46,19 @@ type ProcessStarter interface {
 	Start(StartSpec) (Process, error)
 }
 
-// Clock tells the time.
+// Clock tells the time and waits.
 type Clock interface {
 	Now() time.Time
+	// After returns a channel that receives once d has passed. The back-off between two attempts
+	// waits on it, so a test clock that returns at once never sleeps.
+	After(d time.Duration) <-chan time.Time
 }
 
 type systemClock struct{}
 
 func (systemClock) Now() time.Time { return time.Now() }
+
+func (systemClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
 
 // Emitter receives the progress events of a run. Run emits from one goroutine.
 type Emitter interface {

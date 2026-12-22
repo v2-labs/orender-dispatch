@@ -16,6 +16,8 @@ const (
 	ReasonDependencyFailed = "dependency-failed"
 	ReasonRunCancelled     = "run-cancelled"
 	ReasonUserCancelled    = "user-cancelled"
+	// ReasonOutputsMatch is why a resumed run skips a task.
+	ReasonOutputsMatch = "outputs-match"
 )
 
 // Task is one unit of work: a pre-step, or one frame of the frame step.
@@ -206,6 +208,16 @@ func (g *Graph) Finish(id, state, reason string) Changes {
 		g.cancelDependants(t.step, ReasonDependencyFailed, &changes)
 	}
 	g.settle(&changes, map[*stepNode]string{t.step: reason})
+	return changes
+}
+
+// Skip marks a queued task skipped: an earlier run did it and its outputs still match (resume).
+// The tasks of the steps that depend on it may start, as after a success.
+func (g *Graph) Skip(id string) Changes {
+	t := g.byID[id]
+	t.state = progress.StateSkipped
+	var changes Changes
+	g.settle(&changes, nil)
 	return changes
 }
 

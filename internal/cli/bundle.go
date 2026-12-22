@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"flag"
 	"fmt"
@@ -52,6 +53,9 @@ func (d Deps) withDefaults() Deps {
 	}
 	if d.NumCPU == nil {
 		d.NumCPU = func() int { return 1 }
+	}
+	if d.Entropy == nil {
+		d.Entropy = rand.Reader
 	}
 	if d.Notify == nil {
 		d.Notify = func(...os.Signal) (<-chan os.Signal, func()) { return nil, func() {} }

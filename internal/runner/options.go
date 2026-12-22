@@ -30,6 +30,11 @@ type OptionsInput struct {
 	Oversubscribe  bool
 	Timeout, Grace time.Duration
 	Cores          int
+	// Retries is the number of attempts after the first (--retries). A task has Retries + 1.
+	Retries int
+	// RunDir is --run-dir as given ("" is <bundle>/run) and Restart is --restart.
+	RunDir  string
+	Restart bool
 }
 
 // Options are the resolved concurrency and timing of a run. A Grace of zero means each task's
@@ -42,6 +47,13 @@ type Options struct {
 	Oversubscribed bool
 	Timeout, Grace time.Duration
 	Cores          int
+	// Retries is the number of attempts after the first one that a failed task gets.
+	Retries int
+	// RunDir is where the run's state and logs go, as the user gave it; empty means the default,
+	// <bundle>/run. Restart discards the state of an earlier run. Neither is checked here: the
+	// command line resolves the directory and opens the state.
+	RunDir  string
+	Restart bool
 }
 
 // ResolveOptions applies the rules of data-model.md "Options".
@@ -59,6 +71,8 @@ func ResolveOptions(in OptionsInput) (Options, error) {
 		return Options{}, usagef("the number of cores is unknown (%d)", in.Cores)
 	case in.Processes < 0, in.Threads < 0, in.ParamThreads < 0:
 		return Options{}, usagef("--processes and --threads must be at least 1")
+	case in.Retries < 0:
+		return Options{}, usagef("--retries must not be negative")
 	case in.Timeout < 0:
 		return Options{}, usagef("--timeout must not be negative")
 	case in.Grace != 0 && (in.Grace < minGrace || in.Grace > maxGrace):
@@ -78,7 +92,7 @@ func ResolveOptions(in OptionsInput) (Options, error) {
 	if processes == 0 {
 		processes = max(1, in.Cores/threads)
 	}
-	out := Options{Oversubscribe: in.Oversubscribe, Timeout: in.Timeout, Grace: in.Grace, Cores: in.Cores}
+	out := Options{Oversubscribe: in.Oversubscribe, Timeout: in.Timeout, Grace: in.Grace, Cores: in.Cores, Retries: in.Retries, RunDir: in.RunDir, Restart: in.Restart}
 	if processes*threads > in.Cores {
 		switch {
 		case !suppliedByUser:
