@@ -18,14 +18,18 @@ const (
 // ErrUsage marks options that are wrong as asked. The command line maps it to exit status 2.
 var ErrUsage = errors.New("runner: usage")
 
-// OptionsInput is what the command line gave: a zero Processes, Threads, ThreadsPerTask or
-// Grace is "not given". ThreadsPerTask is the value parameter_values.json holds. Cores is the
-// number of CPUs of the machine.
+// OptionsInput is what the command line gave: a zero Processes, Threads, ParamThreads,
+// ThreadsPerTask or Grace is "not given". ThreadsPerTask is the value parameter_values.json
+// holds, a default; ParamThreads is --param ThreadsPerTask, the user's own. Cores is the number
+// of CPUs of the machine.
 type OptionsInput struct {
 	Processes, Threads, ThreadsPerTask int
-	Oversubscribe                      bool
-	Timeout, Grace                     time.Duration
-	Cores                              int
+	// ParamThreads is ThreadsPerTask as --param gave it, which is the user's own choice like
+	// --threads, which wins over it.
+	ParamThreads   int
+	Oversubscribe  bool
+	Timeout, Grace time.Duration
+	Cores          int
 }
 
 // Options are the resolved concurrency and timing of a run. A Grace of zero means each task's
@@ -42,16 +46,18 @@ type Options struct {
 
 // ResolveOptions applies the rules of data-model.md "Options".
 //
-// The thread count is --threads, else ThreadsPerTask, else 2, and the process count is the number
-// of such tasks the cores hold, at least 1. When nobody supplied either number and the product
-// would exceed the cores (fewer cores than threads), the defaults degrade to one process of as
-// many threads as there are cores, with no error and no warning (A-3). A product above the cores
-// that involves a number the user supplied is a usage error unless Oversubscribe is set.
+// The thread count is --threads, else --param ThreadsPerTask, else the bundle's ThreadsPerTask,
+// else 2, and the process count is the number of such tasks the cores hold, at least 1. When
+// nobody supplied either number (only the bundle's value or the built-in 2 stands) and the
+// product would exceed the cores (fewer cores than threads), the defaults degrade to one process
+// of as many threads as there are cores, with no error and no warning (A-3). A product above the
+// cores that involves a number the user supplied, --processes, --threads or --param
+// ThreadsPerTask, is a usage error unless Oversubscribe is set.
 func ResolveOptions(in OptionsInput) (Options, error) {
 	switch {
 	case in.Cores < 1:
 		return Options{}, usagef("the number of cores is unknown (%d)", in.Cores)
-	case in.Processes < 0, in.Threads < 0:
+	case in.Processes < 0, in.Threads < 0, in.ParamThreads < 0:
 		return Options{}, usagef("--processes and --threads must be at least 1")
 	case in.Timeout < 0:
 		return Options{}, usagef("--timeout must not be negative")
@@ -62,10 +68,12 @@ func ResolveOptions(in OptionsInput) (Options, error) {
 	switch {
 	case in.Threads > 0:
 		threads = in.Threads
+	case in.ParamThreads > 0:
+		threads = in.ParamThreads
 	case in.ThreadsPerTask > 0:
 		threads = in.ThreadsPerTask
 	}
-	suppliedByUser := in.Processes > 0 || in.Threads > 0
+	suppliedByUser := in.Processes > 0 || in.Threads > 0 || in.ParamThreads > 0
 	processes := in.Processes
 	if processes == 0 {
 		processes = max(1, in.Cores/threads)

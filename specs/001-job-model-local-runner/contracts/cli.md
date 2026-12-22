@@ -114,8 +114,8 @@ that belongs to this bundle (FR-039).
 | Option | Default | Meaning |
 |---|---|---|
 | `--processes <P>` | max(1, floor(cores / T)) | Concurrent `orender` processes (FR-034). |
-| `--threads <T>` | 2, or `ThreadsPerTask` from `parameter_values.json` when set | Threads per process; overrides the parameter. When the default would give P × T above the cores (one core), T degrades to min(its default, cores) with no error. |
-| `--oversubscribe` | off | Allow a user-supplied P × T above the core count. Without it, a P and T the user gave whose product exceeds the cores are a usage error (exit 2); defaults never are (A-3). |
+| `--threads <T>` | 2, or `ThreadsPerTask` from `parameter_values.json` when set | Threads per process; overrides `--param ThreadsPerTask=N`, which overrides the parameter file. `--threads` and `--param ThreadsPerTask=N` are both user-supplied. Only the value of the bundle's `parameter_values.json` (or the built-in 2) is a default: when it would give P × T above the cores, T degrades to min(its default, cores) with no error. |
+| `--oversubscribe` | off | Allow a user-supplied P × T above the core count. Without it, a P or T the user gave (`--processes`, `--threads` or `--param ThreadsPerTask=N`) whose product exceeds the cores is a usage error (exit 2); defaults never are (A-3). |
 | `--retries <n>` | 2 | Retries after the first attempt (P-2). |
 | `--timeout <duration>` | none | Per-attempt timeout, as a Go duration (`45m`, `2h`) (P-2). |
 | `--grace <duration>` | the template's `notifyPeriodInSeconds` | SIGTERM to SIGKILL grace period (P-2). |
@@ -141,7 +141,10 @@ that belongs to this bundle (FR-039).
    scan found (and every `display-type` entry of the manifest) is compared with the install's own
    standard list, and a type that list does not hold is native code, refused with exit 6 unless
    `--allow-native-code` is given. No process has started yet (A-2).
-5. Probe its version; a mismatch is a warning (FR-028).
+5. Probe its version; a mismatch is a warning (FR-028). When the probe itself fails, the run gives
+   one warning, `could not read the openRender version: <cause>` (code `openrender_version_unreadable`),
+   in the run log and as a progress event like the mismatch warning, and goes on: each task's
+   launcher finds out whether `orender` runs.
 6. Open or create the run directory and check its identity (exit 6).
 7. Start tasks.
 

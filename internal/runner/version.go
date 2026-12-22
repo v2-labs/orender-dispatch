@@ -7,10 +7,18 @@ import (
 	"github.com/v2-labs/orender-dispatch/internal/progress"
 )
 
-// warnings emits the warnings of the start of a run: a version of openRender that differs from
+// warnings emits the warnings of the start of a run: an installed version that could not be
+// read, a version of openRender that differs from
 // the bundle's (FR-028) and a thread and process count above the cores that the user asked for
 // with --oversubscribe (A-3). Neither stops the run.
 func (r *Runner) warnings() {
+	if cause := r.cfg.VersionError; cause != "" {
+		r.emit(&progress.WarningEvent{
+			Code:    progress.WarnVersionUnreadable,
+			Message: "could not read the openRender version: " + cause,
+			Details: map[string]string{"cause": cause},
+		})
+	}
 	if in, bv := r.cfg.Installed, r.cfg.BundleVersion; in != "" && bv != "" && in != bv {
 		r.emit(&progress.WarningEvent{
 			Code:    progress.WarnVersionMismatch,

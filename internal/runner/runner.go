@@ -38,6 +38,8 @@ type Config struct {
 	// Installed and BundleVersion are the openRender versions found and the manifest's; when
 	// both are known and differ the run warns once (FR-028). An empty one is unknown.
 	Installed, BundleVersion string
+	// VersionError is why Installed is unknown, when asking the install for it failed.
+	VersionError string
 }
 
 // Summary is how a run ended.

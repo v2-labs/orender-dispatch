@@ -87,7 +87,8 @@ func (o *runOptions) execute(inv invocation, deps Deps) int {
 	}
 	// What the bundle holds must hold without the command line.
 	own := runner.ParamInput{Job: loaded.Job, File: loaded.Values, BundleRoot: root}
-	if _, err := runner.NewParams(own); err != nil {
+	bundled, err := runner.NewParams(own)
+	if err != nil {
 		return o.fail(inv, ExitInvalid, "the bundle's parameter values: %v", err)
 	}
 	own.Overrides = overrides
@@ -96,11 +97,17 @@ func (o *runOptions) execute(inv invocation, deps Deps) int {
 		return o.fail(inv, ExitUsage, "%v", err)
 	}
 
-	// The options that depend on the bundle's own ThreadsPerTask and the machine's cores.
-	perTask, _ := params.Int("ThreadsPerTask")
+	// The options that depend on the bundle's own ThreadsPerTask and the machine's cores. The
+	// bundle's value is a default; --param ThreadsPerTask is the user's choice, like --threads.
+	perTask, _ := bundled.Int("ThreadsPerTask")
+	var paramThreads int
+	if _, ok := overrides["ThreadsPerTask"]; ok {
+		paramThreads, _ = params.Int("ThreadsPerTask")
+	}
 	options, err := runner.ResolveOptions(runner.OptionsInput{
-		Processes: o.processes, Threads: o.threads, ThreadsPerTask: perTask, Oversubscribe: o.oversubscribe,
-		Timeout: o.timeout, Grace: o.grace, Cores: deps.NumCPU(),
+		Processes: o.processes, Threads: o.threads, ThreadsPerTask: perTask, ParamThreads: paramThreads,
+		Oversubscribe: o.oversubscribe,
+		Timeout:       o.timeout, Grace: o.grace, Cores: deps.NumCPU(),
 	})
 	if err != nil {
 		return o.fail(inv, ExitUsage, "%s", strings.TrimPrefix(err.Error(), runner.ErrUsage.Error()+": "))
@@ -133,8 +140,12 @@ func (o *runOptions) execute(inv invocation, deps Deps) int {
 		return o.fail(inv, ExitEnvironment, "%v", err)
 	}
 	// 5. Its version. A mismatch is a warning of the run, and a probe that fails is no reason
-	// to refuse: the launcher of every task finds out whether orender runs.
-	installed, _ := openrender.ProbeVersion(context.Background(), deps.Runner, install.Orender)
+	// to refuse (the run warns once): the launcher of every task finds out whether orender runs.
+	installed, probeErr := openrender.ProbeVersion(context.Background(), deps.Runner, install.Orender)
+	versionError := ""
+	if probeErr != nil {
+		versionError = probeErr.Error()
+	}
 
 	// 6. The run directory.
 	runDir := filepath.Join(root, bundle.RunDir)
@@ -160,7 +171,7 @@ func (o *runOptions) execute(inv invocation, deps Deps) int {
 	summary := runner.New(runner.Config{
 		Bundle: inv.operands[0], BundleRoot: root, RunDir: runDir, Executable: deps.Executable,
 		Environ: deps.Environ(), Starter: deps.Starter, Emitter: progress.NewHuman(inv.streams.Err),
-		Options: options, Installed: installed, BundleVersion: loaded.Manifest.OpenRenderVersion,
+		Options: options, Installed: installed, VersionError: versionError, BundleVersion: loaded.Manifest.OpenRenderVersion,
 	}).Run(ctx, graph)
 	close(finished)
 	<-interrupted

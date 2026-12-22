@@ -84,3 +84,26 @@ func TestOversubscriptionWarnsOnce(t *testing.T) {
 		t.Errorf("message %q, want it to say %q and reach the log", w[0].Message, want)
 	}
 }
+
+func TestAVersionThatCannotBeReadWarnsOnceAndTheRunContinues(t *testing.T) {
+	rig := newSchedRig(t, 1, nil)
+	cfg := rig.r.cfg
+	cfg.BundleVersion, cfg.VersionError = "1.0.0", `running "/x/orender -v": exit status 1`
+	var log strings.Builder
+	cfg.Log = &log
+	sum := New(cfg).Run(t.Context(), testGraph(t, map[string]string{"Frames": "1"}))
+	w := warningsOf(rig.rec)
+	if len(w) != 1 {
+		t.Fatalf("%d warnings, want 1: %+v", len(w), w)
+	}
+	want := `could not read the openRender version: running "/x/orender -v": exit status 1`
+	if w[0].Code != progress.WarnVersionUnreadable || w[0].Message != want || w[0].Details["cause"] != `running "/x/orender -v": exit status 1` || len(w[0].Details) != 1 {
+		t.Errorf("warning = %+v", w[0])
+	}
+	if n := strings.Count(log.String(), "warning openrender_version_unreadable: "+want+"\n"); n != 1 {
+		t.Errorf("the run log holds the warning %d times:\n%s", n, log.String())
+	}
+	if sum.ExitCode != 0 || sum.Counts.Succeeded != 3 {
+		t.Errorf("the run did not continue: %+v", sum)
+	}
+}

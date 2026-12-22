@@ -28,6 +28,7 @@ const (
 // Codes of a warning event.
 const (
 	WarnVersionMismatch   = "openrender_version_mismatch"
+	WarnVersionUnreadable = "openrender_version_unreadable"
 	WarnWindowsPathIgnore = "windows_path_rule_ignored"
 	WarnOversubscribed    = "oversubscribed"
 )

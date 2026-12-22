@@ -80,7 +80,7 @@ and `result` only when it had started.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `reason` | `ok` \| `exit_1` \| `exit_255` \| `exit_nonzero` \| `signal` \| `timeout` \| `missing_output` \| `empty_output` \| `openrender_not_found` \| `launcher_not_found` \| `config` \| `cancelled` \| `start_error` | Why the attempt ended. |
+| `reason` (see "Reasons" below) | `ok` \| `exit_1` \| `exit_255` \| `exit_nonzero` \| `signal` \| `timeout` \| `missing_output` \| `empty_output` \| `openrender_not_found` \| `launcher_not_found` \| `config` \| `cancelled` \| `start_error` | Why the attempt ended. |
 | `exit_code` | integer or null | `orender`'s exit status (from the launcher's code; null when it did not exit normally). |
 | `signal` | string or null | `SIGSEGV`, ... when `orender` died by a signal. |
 | `launcher_exit_code` | integer or null | The launcher's own exit code. |
@@ -89,13 +89,44 @@ and `result` only when it had started.
 | `ended` | string (RFC 3339) | The attempt's end. |
 | `duration_ms` | integer | The attempt's duration. |
 
+**Reasons.** The runner maps the launcher's exit code (launcher.md) to a result reason, and the
+judgement order is: the runner's own deadline gives `timeout`, then the run's cancellation gives
+`cancelled`, and only then the launcher's code.
+
+| Launcher exit code | `reason` | `exit_code`, `signal` |
+|---|---|---|
+| 0 | `ok` | `exit_code` 0 |
+| 2, 3 | `config` | both null |
+| 20 | `openrender_not_found` | both null |
+| 21 | `exit_1` | `exit_code` 1 |
+| 22 | `exit_255` | `exit_code` 255 |
+| 23 | `exit_nonzero` | both null |
+| 24 | `signal` | both null (the launcher does not say which signal) |
+| 25 | `missing_output` | `exit_code` 0; `files` names them |
+| 26 | `empty_output` | `exit_code` 0; `files` names them |
+| 27 | `cancelled` | both null |
+| any other code | `start_error` | both null |
+| the launcher itself dies by a signal | `signal` | `signal` names it; `exit_code` and `launcher_exit_code` null |
+
+`timeout` (the runner's own deadline), `launcher_not_found` (the runner cannot start the launcher
+because its program is missing) and `start_error` (it cannot start it for another reason, or the
+launcher exits with a code not listed) are the reasons only the runner gives. A launcher exit 27 or
+death by a signal that the runner did not cause (no timeout, no cancellation of the run or of the
+task) is a `failed` task with the reason `cancelled` (27) or `signal`, not a `cancelled` one, and
+the run exits 4.
+
+**Reasons of a `cancelled` task** (the `reason` field of the task event): `user-cancelled` for a
+task that was running when the run was cancelled (a signal to `orender-dispatch`), `run-cancelled`
+for a task that was still queued, `dependency-failed` for a task whose step depends on a step that
+failed.
+
 ## `kind: warning`
 
 | Field | Type | Meaning |
 |---|---|---|
-| `code` | `openrender_version_mismatch` \| `windows_path_rule_ignored` \| `oversubscribed` | Machine identifier (MINOR versions may add codes). |
+| `code` | `openrender_version_mismatch` \| `openrender_version_unreadable` \| `windows_path_rule_ignored` \| `oversubscribed` | Machine identifier (MINOR versions may add codes). |
 | `message` | string | Human-readable text, the same as on stderr. |
-| `details` | object of strings | For example `{"installed": "1.1.0", "manifest": "1.0.0"}`. |
+| `details` | object of strings | For example `{"installed": "1.1.0", "manifest": "1.0.0"}`. `openrender_version_unreadable` carries `{"cause": "<why `orender -v` failed>"}` and the message `could not read the openRender version: <cause>`; it is given once per run, when the probe of step 5 fails (cli.md `run`). |
 
 ## Sequence of a run with one retry (example)
 

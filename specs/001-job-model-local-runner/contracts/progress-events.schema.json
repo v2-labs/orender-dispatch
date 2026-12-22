@@ -1072,6 +1072,7 @@
         "code": {
           "enum": [
             "openrender_version_mismatch",
+            "openrender_version_unreadable",
             "windows_path_rule_ignored",
             "oversubscribed"
           ]

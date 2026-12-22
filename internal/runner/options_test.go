@@ -107,3 +107,38 @@ func TestOptionBounds(t *testing.T) {
 		})
 	}
 }
+
+func TestAThreadCountFromParamIsUserSuppliedLikeThreads(t *testing.T) {
+	tests := []struct {
+		name         string
+		in           OptionsInput
+		wantErr      bool
+		wantP, wantT int
+		wantWarning  bool
+	}{
+		{"--param ThreadsPerTask above the cores", OptionsInput{Cores: 4, ParamThreads: 8}, true, 0, 0, false},
+		{"the same with --oversubscribe", OptionsInput{Cores: 4, ParamThreads: 8, Oversubscribe: true}, false, 1, 8, true},
+		{"--param ThreadsPerTask within the cores", OptionsInput{Cores: 8, ParamThreads: 4}, false, 2, 4, false},
+		{"--threads wins over --param, and both are user-supplied", OptionsInput{Cores: 4, Threads: 2, ParamThreads: 8}, false, 2, 2, false},
+		{"--threads above the cores wins over a small --param", OptionsInput{Cores: 4, Threads: 8, ParamThreads: 1}, true, 0, 0, false},
+		{"--param wins over the bundle's own value", OptionsInput{Cores: 8, ParamThreads: 1, ThreadsPerTask: 4}, false, 8, 1, false},
+		{"the bundle's own value above the cores is a default and degrades", OptionsInput{Cores: 4, ThreadsPerTask: 8}, false, 1, 4, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ResolveOptions(tc.in)
+			if tc.wantErr {
+				if !errors.Is(err, ErrUsage) {
+					t.Fatalf("ResolveOptions = %+v, %v, want a usage error", got, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ResolveOptions: %v", err)
+			}
+			if got.Processes != tc.wantP || got.Threads != tc.wantT || got.Oversubscribed != tc.wantWarning {
+				t.Errorf("got P=%d T=%d oversubscribed=%v, want P=%d T=%d oversubscribed=%v", got.Processes, got.Threads, got.Oversubscribed, tc.wantP, tc.wantT, tc.wantWarning)
+			}
+		})
+	}
+}

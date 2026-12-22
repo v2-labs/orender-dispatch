@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -651,3 +652,58 @@ func (a procAdapter) Wait() (teststub.Result, error) {
 }
 
 func (a procAdapter) Terminate(grace time.Duration) error { return a.p.Terminate(grace) }
+
+func TestRunParamThreadsPerTaskIsUserSuppliedLikeThreads(t *testing.T) {
+	r := newRunRig(t, "bundle", okScript(), nil)
+	deps := r.deps()
+	deps.NumCPU = func() int { return 4 }
+	got := r.run(t, deps, "--param", "ThreadsPerTask=8", "--openrender-home", r.home, r.dir)
+	if got.code != 2 || !strings.Contains(got.stderr, "--oversubscribe") {
+		t.Errorf("exit %d, want 2 naming --oversubscribe\n%s", got.code, got.stderr)
+	}
+	if n := len(teststub.ReadRecords(t, r.record)); n != 0 {
+		t.Errorf("%d tools started before the usage error", n)
+	}
+	got = r.run(t, deps, "--param", "ThreadsPerTask=8", "--oversubscribe", "--openrender-home", r.home, r.dir)
+	if got.code != 0 || !strings.Contains(got.stderr, "warning oversubscribed") {
+		t.Errorf("with --oversubscribe: exit %d\n%s", got.code, got.stderr)
+	}
+}
+
+func TestRunTheBundlesOwnThreadsAboveTheCoresDegradesWithoutAnError(t *testing.T) {
+	r := newRunRig(t, "bundle", okScript(), func(o *bundle.CollectOptions) { o.Threads = 8 })
+	deps := r.deps()
+	deps.NumCPU = func() int { return 4 }
+	got := r.run(t, deps, "--openrender-home", r.home, r.dir)
+	if got.code != 0 || strings.Contains(got.stderr, "warning") {
+		t.Fatalf("exit %d\n%s", got.code, got.stderr)
+	}
+	for _, rec := range withoutProbes(teststub.ReadRecords(t, r.record)) {
+		if rec.Argv[0] == "orender" && !slices.Contains(rec.Argv, "-t:4") {
+			t.Errorf("orender argv %q lacks -t:4", rec.Argv)
+		}
+	}
+}
+
+// failingRunner is an openrender.Runner whose program fails.
+type failingRunner struct{}
+
+func (failingRunner) Output(context.Context, []string, time.Duration) ([]byte, error) {
+	return nil, errors.New("orender -v exited with status 3")
+}
+
+func TestRunWarnsOnceWhenTheVersionCannotBeReadAndContinues(t *testing.T) {
+	r := newRunRig(t, "bundle", okScript(), nil)
+	deps := r.deps()
+	deps.Runner = failingRunner{}
+	got := r.run(t, deps, append(capacity(t, 2, 2), "--openrender-home", r.home, r.dir)...)
+	if got.code != 0 {
+		t.Fatalf("exit %d\n%s", got.code, got.stderr)
+	}
+	if n := strings.Count(got.stderr, "warning openrender_version_unreadable: could not read the openRender version: "); n != 1 || !strings.Contains(got.stderr, "orender -v exited with status 3") {
+		t.Errorf("%d warnings of the unreadable version\n%s", n, got.stderr)
+	}
+	if strings.Contains(got.stderr, "openrender_version_mismatch") {
+		t.Errorf("a mismatch is reported although no version was read:\n%s", got.stderr)
+	}
+}
