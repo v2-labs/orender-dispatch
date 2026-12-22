@@ -165,4 +165,4 @@ func (s Summary) Text() string {
 }
 
 // JSON renders the summary as one JSON object on one line.
-func (s Summary) JSON() ([]byte, error) { return json.Marshal(s) }
+func (s Summary) JSON() ([]byte, error) { return marshalJSON(s) }

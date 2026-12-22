@@ -115,10 +115,11 @@ Every rule names the offending element by JSON path (`data-model.md` §1, `Valid
 | `limit` | An OpenJD length or count limit is exceeded. |
 | `frame-step` | Not exactly one step with a `Frame` task parameter, or that step does not depend on every pre-step. |
 | `chunking` | A `CHUNK[INT]` parameter or the `TASK_CHUNKING` extension is present. |
-| `environment` | A farm adapter's addition: two environments (job and step together) with one name, an environment with neither `script` nor `variables`, or a variable name that is not `[A-Za-z_][A-Za-z0-9_]*` of 1 to 256 characters. |
-| `host-requirement` | A farm adapter's addition: more than 50 `hostRequirements` entries, or an entry whose name or value is not accepted. |
+| `environment` | A farm adapter's addition (OpenJD 2023-09 sections 1.1, 3 and 4): two job environments with one name, two environments of one step with one name, a step environment named like a job environment, a name that is not 1 to 64 characters without control characters, an environment with neither `script` nor `variables`, a variable name that is not `[A-Za-z_][A-Za-z0-9_]*` of 1 to 256 characters, or a variable value of more than 2048 characters. Different steps may use one step environment name. |
+| `host-requirement` | A farm adapter's addition (section 3.3): a `hostRequirements` object with neither amounts nor attributes, or with more than 50 entries together; a capability name that is not `[<Identifier>:]amount.<Identifier>[.<Identifier>]*` (`attr` for an attribute) of 1 to 100 characters, or a name that two amounts (two attributes) share, compared without case; an amount with neither `min` nor `max`, a negative `min` or a `max` of 0 or less (`max` below `min` is accepted); an attribute with neither `anyOf` nor `allOf`, a list of 0 or more than 50 values, a value that is not 1 to 100 letters, digits, `_` and `-` starting with a letter or `_`, or an `allOf` of more than one value for `attr.worker.os.family` or `attr.worker.cpu.arch`. |
 | `cancelation` | `notifyPeriodInSeconds` present with a mode other than `NOTIFY_THEN_TERMINATE`, or outside 1 to 600. |
 | `unsupported` | A decoded field outside the supported subset. |
+| `decode` | The document cannot be decoded: not JSON, an unknown field, a value of the wrong JSON type or another `specificationVersion`. The error holds the JSON path when there is one. `template validate` and `bundle verify` report it. |
 
 ## Conformance (FR-011, SC-001)
 

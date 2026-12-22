@@ -116,12 +116,7 @@ func (v *verifier) jsonFile(name string, isTemplate bool) error {
 func (v *verifier) template(data []byte) {
 	job, err := jobmodel.Decode(data)
 	if err != nil {
-		var decode *jobmodel.DecodeError
-		if errors.As(err, &decode) {
-			v.report.TemplateErrors = append(v.report.TemplateErrors, jobmodel.ValidationError{Path: decode.Path, Rule: "decode", Message: decode.Message})
-		} else {
-			v.report.TemplateErrors = append(v.report.TemplateErrors, jobmodel.ValidationError{Rule: "decode", Message: err.Error()})
-		}
+		v.report.TemplateErrors = append(v.report.TemplateErrors, jobmodel.DecodeViolation(err))
 		return
 	}
 	v.report.TemplateErrors = append(v.report.TemplateErrors, jobmodel.Violations(jobmodel.Validate(job))...)

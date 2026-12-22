@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -148,7 +149,7 @@ func (r Report) JSON() ([]byte, error) {
 	for _, e := range r.TemplateErrors {
 		errs = append(errs, templateError{e.Path, e.Rule, e.Message})
 	}
-	return json.Marshal(struct {
+	return marshalJSON(struct {
 		Valid          bool             `json:"valid"`
 		Missing        []string         `json:"missing"`
 		Changed        []string         `json:"changed"`
@@ -160,4 +161,16 @@ func (r Report) JSON() ([]byte, error) {
 		Native         []NativeFlag     `json:"native"`
 		Notes          []Violation      `json:"notes"`
 	}{r.Valid(), r.Missing, r.Changed, r.Unreferenced, r.AbsolutePaths, r.RuleViolations, errs, r.Procedurals, r.Native, r.Notes})
+}
+
+// marshalJSON renders a value as one line of JSON that writes <, > and & as they are, so that
+// every --json output reads the same.
+func marshalJSON(v any) ([]byte, error) {
+	var out bytes.Buffer
+	encoder := json.NewEncoder(&out)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(out.Bytes(), []byte("\n")), nil
 }

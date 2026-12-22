@@ -11,8 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-// The rule ids of contracts/template-subset.md ("Validation rules"). Environment and
-// host-requirement rules belong to the farm adapters and are not checked here.
+// The rule ids of contracts/template-subset.md ("Validation rules").
 const (
 	RuleName               = "name"
 	RuleIdentifier         = "identifier"
@@ -29,8 +28,11 @@ const (
 	RuleLimit              = "limit"
 	RuleFrameStep          = "frame-step"
 	RuleChunking           = "chunking"
+	RuleEnvironment        = "environment"
+	RuleHostRequirement    = "host-requirement"
 	RuleCancelation        = "cancelation"
 	RuleUnsupported        = "unsupported"
+	RuleDecode             = "decode"
 )
 
 // The limits of the supported OpenJD subset (data-model.md section 1).
@@ -117,6 +119,8 @@ func (v *validator) run() {
 	v.frameStep()
 	v.dependencyCycles()
 	v.references()
+	v.environments()
+	v.hostRequirements()
 }
 
 // jobFields checks the version, the name, the description and the extensions.
@@ -527,4 +531,15 @@ func stronglyConnected(edges [][]int) [][]int {
 	}
 	slices.SortFunc(components, func(a, b []int) int { return a[0] - b[0] })
 	return components
+}
+
+// DecodeViolation turns an error of Decode into a ValidationError with rule "decode": the path
+// of a DecodeError, or none for another error. A template that cannot be decoded has no other
+// rule to name.
+func DecodeViolation(err error) ValidationError {
+	var decode *DecodeError
+	if errors.As(err, &decode) {
+		return ValidationError{Path: decode.Path, Rule: RuleDecode, Message: decode.Message}
+	}
+	return ValidationError{Rule: RuleDecode, Message: err.Error()}
 }

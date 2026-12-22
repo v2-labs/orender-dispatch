@@ -65,7 +65,7 @@ export PATH="$B/bin:$PATH"
 
 ```bash
 orender-dispatch template validate "$W/internal/jobmodel/testdata/valid/render-prestep.json"    # exit 0
-orender-dispatch template validate "$W/internal/jobmodel/testdata/invalid/cycle.json"           # exit 3; names steps[...].dependencies
+orender-dispatch template validate "$W/internal/jobmodel/testdata/invalid/cycle.json"           # exit 3; names steps[0] and the rule dependency-cycle
 ```
 
 The tables in `internal/framerange` and `internal/jobmodel` cover FR-007, FR-008 and FR-009 (SC-002).

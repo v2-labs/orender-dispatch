@@ -94,6 +94,18 @@ Validates a template against the supported subset and the job-model rules (FR-00
 error with its JSON path. Exits 0 or 3. When `openjd` is installed, the tests run `openjd check` on
 the same files. That run is not part of this command.
 
+Output, on stdout:
+
+- **Text.** `ok` when the template is valid. Otherwise one line for each error:
+  `<JSON path>: <message> (rule <rule id>)`. A problem with the document as a whole has no path and
+  the line starts with `template`.
+- **`--json`.** One object on one line: `{"valid": <bool>, "errors": [{"path": "...", "rule": "...",
+  "message": "..."}]}`. `errors` is `[]` when there are none, never `null`. `<`, `>` and `&` are
+  written as they are in every `--json` output of the tool.
+- A template that cannot be decoded is one error of rule `decode` (see
+  [template-subset.md](template-subset.md)). A file that cannot be read is a message on stderr and
+  exit 3, with nothing on stdout, with or without `--json`.
+
 ### `orender-dispatch run [options] <bundle>`
 
 Runs the bundle locally (FR-033 to FR-042). It resumes when the run directory holds a state file

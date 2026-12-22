@@ -20,7 +20,7 @@ gives an equal value (FR-009).
 | Name | `name` | string | 1 to 128 code points, no control characters. A format string limited to `Param.*`. |
 | Description | `description` | *string | At most 2048 code points. |
 | Parameters | `parameterDefinitions` | []ParameterDefinition | 1 to 50 when present. Names unique. |
-| JobEnvironments | `jobEnvironments` | []Environment | Names unique across job and step environments. |
+| JobEnvironments | `jobEnvironments` | []Environment | Names unique among the job environments. A step environment name may not equal one of them. |
 | Steps | `steps` | []Step | At least 1. Names unique. |
 
 Job-level rules (FR-004, FR-008):
@@ -58,7 +58,7 @@ number or an integer string, as OpenJD allows.
 | Dependencies | `dependencies` | []Dependency | At least 1 entry when present. Each `dependsOn` names an existing step other than itself. |
 | ParameterSpace | `parameterSpace` | *ParameterSpace | Absent for a pre-step (one task). |
 | Script | `script` | StepScript | Required. |
-| StepEnvironments | `stepEnvironments` | []Environment | Written by farm adapters only. |
+| StepEnvironments | `stepEnvironments` | []Environment | Written by farm adapters only. Names unique within the step; different steps may reuse a name (OpenJD 2023-09 section 4). |
 | HostRequirements | `hostRequirements` | *HostRequirements | Written by farm adapters only (FR-010). |
 
 ### ParameterSpace and TaskParameter
@@ -82,13 +82,30 @@ number or an integer string, as OpenJD allows.
 
 ### Environment and HostRequirements
 
-- `Environment{Name; Description; Script *EnvironmentScript; Variables map[string]string}`. At least
-  one of `Script` and `Variables` is present. Variable names are `[A-Za-z_][A-Za-z0-9_]*`, 1 to 256
-  characters.
+- `Environment{Name; Description; Script *EnvironmentScript; Variables map[string]string}`
+  (OpenJD 2023-09-Template-Schemas, sections 1.1, 3 and 4). The rules, all of rule `environment`:
+  - `Name` is 1 to 64 code points with no control character.
+  - Job environment names are unique among the job environments. Step environment names are unique
+    within one step and differ from every job environment name. Different steps may use one step
+    environment name.
+  - At least one of `Script` and `Variables` is present.
+  - A variable name is `[A-Za-z_][A-Za-z0-9_]*`, 1 to 256 characters. A variable value is 0 to 2048
+    code points.
 - `EnvironmentScript{Actions{OnEnter, OnExit *Action}}`.
-- `HostRequirements{Amounts []AmountRequirement; Attributes []AttributeRequirement}`. These are
-  carried for adapters. The tool emits none. The validator checks the count limit (50) and the names
-  only.
+- `HostRequirements{Amounts []AmountRequirement; Attributes []AttributeRequirement}` (section 3.3).
+  These are carried for adapters. The tool emits none. The rules, all of rule `host-requirement`:
+  - An object that is given defines amounts, attributes or both, at most 50 entries together.
+  - A capability name is `[<Identifier>:]amount.<Identifier>[.<Identifier>]*` for an amount and
+    `[<Identifier>:]attr.<Identifier>[.<Identifier>]*` for an attribute, with `Identifier` =
+    `[A-Za-z_][A-Za-z0-9_]*` (the vendor prefix too, so no hyphen), 1 to 100 characters. Two
+    amounts, or two attributes, may not share a name, compared without case.
+  - `AmountRequirement`: `Min` is a non-negative number, `Max` a positive one, and at least one is
+    given. A `Max` below `Min` is not a violation (the schema does not make it one).
+  - `AttributeRequirement`: at least one of `AnyOf` and `AllOf` is given, and both may be. A list
+    that is given holds 1 to 50 values. A value is 1 to 100 characters of letters, digits, `_` and
+    `-`, starting with a letter or `_`. For `attr.worker.os.family` and `attr.worker.cpu.arch`, an
+    `AllOf` holds at most one value. No reserved-word check is made on `worker`, `job`, `step` or
+    `task`.
 
 ### ValidationError
 
