@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/v2-labs/orender-dispatch/internal/bundle"
+	"github.com/v2-labs/orender-dispatch/internal/launcher"
 	"github.com/v2-labs/orender-dispatch/internal/openrender"
 )
 
@@ -37,7 +38,26 @@ func (d Deps) withDefaults() Deps {
 	if d.Runner == nil {
 		d.Runner = noRunner{}
 	}
+	if d.Executor == nil {
+		d.Executor = noExecutor{}
+	}
+	if d.MkdirTemp == nil {
+		d.MkdirTemp = func(string, string) (string, error) { return "", errors.New("no temporary directory is available") }
+	}
+	if d.Environ == nil {
+		d.Environ = func() []string { return nil }
+	}
+	if d.Notify == nil {
+		d.Notify = func(...os.Signal) (<-chan os.Signal, func()) { return nil, func() {} }
+	}
 	return d
+}
+
+// noExecutor starts nothing.
+type noExecutor struct{}
+
+func (noExecutor) Start(launcher.ExecSpec) (launcher.Process, error) {
+	return nil, errors.New("no process can be started")
 }
 
 // noStat finds no file.

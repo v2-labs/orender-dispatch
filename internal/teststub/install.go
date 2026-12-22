@@ -19,8 +19,8 @@ const (
 //
 // The self-contained layout is <home>/bin/orender with shaders, displays and geometry beside bin.
 // The FHS layout has the home <prefix>/share/openRender holding shaders and geometry, displays
-// under <prefix>/lib/openRender, and orender in <prefix>/bin. In both, orender is a symlink to the
-// test binary, so a launcher that starts it runs the stub.
+// under <prefix>/lib/openRender, and orender in <prefix>/bin. In both, orender, oshader and
+// otexmake are symlinks to the test binary, so a launcher that starts one runs the stub.
 func FakeInstall(t *testing.T, layout Layout) (home string) {
 	t.Helper()
 	self, err := os.Executable()
@@ -47,8 +47,10 @@ func FakeInstall(t *testing.T, layout Layout) (home string) {
 			t.Fatalf("teststub: %v", err)
 		}
 	}
-	if err := os.Symlink(self, filepath.Join(binDir, "orender")); err != nil {
-		t.Fatalf("teststub: %v", err)
+	for _, tool := range []string{"orender", "oshader", "otexmake"} {
+		if err := os.Symlink(self, filepath.Join(binDir, tool)); err != nil {
+			t.Fatalf("teststub: %v", err)
+		}
 	}
 	return home
 }

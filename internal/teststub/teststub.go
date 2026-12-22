@@ -51,7 +51,7 @@ func toolNames() []string {
 // LinkTools makes a symlink to the running test binary for each name in dir. The test puts dir
 // first on the PATH of the process it starts; the binary then runs the main that Dispatch finds
 // for the name it was started as.
-func LinkTools(t *testing.T, dir string, names ...string) {
+func LinkTools(t testing.TB, dir string, names ...string) {
 	t.Helper()
 	self, err := os.Executable()
 	if err != nil {

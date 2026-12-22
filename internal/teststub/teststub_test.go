@@ -12,14 +12,21 @@ import (
 	"time"
 )
 
-func TestMain(m *testing.M) {
-	mains := map[string]func([]string) int{
+// stubMains are the mains TestMain registers. otexmake is left out on purpose, so that a test
+// can start a tool name that has none.
+func stubMains() map[string]func([]string) int {
+	return map[string]func([]string) int{
 		"orender": Orender,
+		"oshader": Oshader,
 		"orender-dispatch": func(args []string) int {
 			os.Stdout.WriteString("dispatched: " + strings.Join(args, ",") + "\n")
 			return 3
 		},
 	}
+}
+
+func TestMain(m *testing.M) {
+	mains := stubMains()
 	if handled, code := Dispatch(mains); handled {
 		os.Exit(code)
 	}
@@ -108,8 +115,8 @@ func TestDispatchRunsTheMainRegisteredForTheProgramName(t *testing.T) {
 
 func TestDispatchRefusesAToolNameWithNoMain(t *testing.T) {
 	dir := t.TempDir()
-	LinkTools(t, dir, "oshader")
-	out, err := exec.Command(filepath.Join(dir, "oshader")).CombinedOutput()
+	LinkTools(t, dir, "otexmake")
+	out, err := exec.Command(filepath.Join(dir, "otexmake")).CombinedOutput()
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 70 {
 		t.Fatalf("exit = %v (output %q), want exit status 70 and not a rerun of the tests", err, out)

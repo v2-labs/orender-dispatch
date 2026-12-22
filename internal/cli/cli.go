@@ -5,8 +5,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
+	"github.com/v2-labs/orender-dispatch/internal/launcher"
 	"github.com/v2-labs/orender-dispatch/internal/openrender"
 )
 
@@ -32,6 +34,16 @@ type Deps struct {
 	LookPath openrender.LookPath
 	Stat     openrender.StatFS
 	Runner   openrender.Runner
+
+	// Executor starts the tools of a launch. The default starts nothing.
+	Executor launcher.Executor
+	// MkdirTemp makes the launcher's private directory (os.MkdirTemp). The default makes none.
+	MkdirTemp func(dir, pattern string) (string, error)
+	// Environ is the process's environment, NAME=value. The default is empty.
+	Environ func() []string
+	// Notify subscribes to signals and returns the channel they arrive on and a function that
+	// unsubscribes (signal.Notify and signal.Stop). The default delivers none.
+	Notify func(sigs ...os.Signal) (<-chan os.Signal, func())
 }
 
 // command is one entry of the command table. A command with sub is a group that only selects
@@ -54,6 +66,9 @@ type command struct {
 type invocation struct {
 	streams  Streams
 	operands []string
+	// received are the command's words and arguments as the command line gave them, without the
+	// program name: "launch render --bundle ...".
+	received []string
 }
 
 // app is the command line: a command table and the streams it writes to.
@@ -145,7 +160,7 @@ func (a *app) runLeaf(path []string, c command, args []string) int {
 		fmt.Fprint(a.streams.Err, commandUsage(path, c, fs))
 		return ExitUsage
 	}
-	return c.run(invocation{streams: a.streams, operands: operands})
+	return c.run(invocation{streams: a.streams, operands: operands, received: append(append([]string(nil), path[1:]...), args...)})
 }
 
 func operandProblem(c command, operands []string) string {

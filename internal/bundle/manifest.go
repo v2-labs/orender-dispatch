@@ -520,3 +520,17 @@ func pathProblem(p string) string {
 	}
 	return ""
 }
+
+// FrameScene is the RIB file orender reads for one frame, relative to the bundle root: the
+// pattern with its run of # replaced by the frame number, zero-padded to the run's width, for a
+// per-frame scene, and the one scene file for a sequence.
+func (m Manifest) FrameScene(frame int) string {
+	if m.Scene.Layout == LayoutSequence {
+		return m.Scene.File
+	}
+	run := hashRun(m.Scene.Pattern)
+	return strings.Replace(m.Scene.Pattern, run, fmt.Sprintf("%0*d", len(run), frame), 1)
+}
+
+// FrameOutputs are the files the render of one frame must produce, relative to the bundle root.
+func (m Manifest) FrameOutputs(frame int) []string { return m.Outputs[strconv.Itoa(frame)] }
