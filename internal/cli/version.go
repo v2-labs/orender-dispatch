@@ -57,5 +57,5 @@ func versionCommand(deps Deps) command {
 
 // commands is the command table of the tool. A new subcommand is one more entry.
 func commands(deps Deps) []command {
-	return []command{versionCommand(deps)}
+	return []command{versionCommand(deps), bundleCommand(deps)}
 }

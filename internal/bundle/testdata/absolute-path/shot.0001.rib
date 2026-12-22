@@ -1,0 +1,9 @@
+# Fault: a statement the collector does not rewrite holds an absolute path.
+FrameBegin 1
+  Display "output/shot.#4f.tif" "file" "rgba"
+  Format 64 48 1
+  Option "statistics" "string filename" ["/var/log/orender-stats.txt"]
+  WorldBegin
+    Sphere 1 -1 1 360
+  WorldEnd
+FrameEnd

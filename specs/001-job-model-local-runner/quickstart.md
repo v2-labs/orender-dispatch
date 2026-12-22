@@ -92,10 +92,10 @@ orender-dispatch bundle verify "$B/b1"; echo "exit $?"
 ```
 
 Expected (SC-006): one report naming `changed scene/set.rib`, `missing textures/wood.tex` and
-`unreferenced scene/extra.rib`; exit 3. The fixtures `display-outside`, `sequence-no-framebegin`
-and `absolute-path` (collected the same way, each with `--layout sequence` or per-frame as its
-directory says) each fail with the rule [contracts/bundle-format.md](contracts/bundle-format.md)
-names. The fixtures `runprogram` (a sequence RIB with a `RunProgram` procedural) and `native` (a
+`unreferenced scene/extra.rib`; exit 3. The fixtures `display-outside` and `absolute-path` (collected the same way, per-frame as their
+directories say) each fail with the rule [contracts/bundle-format.md](contracts/bundle-format.md)
+names. The fixture `sequence-no-framebegin` (`--layout sequence`, with or without `--frames`) stops
+collect with exit 3 and the rule `sequence-without-framebegin` on stderr, and writes no manifest (D4). The fixtures `runprogram` (a sequence RIB with a `RunProgram` procedural) and `native` (a
 sequence RIB whose `Display` has a type that is not standard, P-28) collect and verify with exit 0 and
 show their flags (FR-047, FR-053):
 

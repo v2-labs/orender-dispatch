@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/v2-labs/orender-dispatch/internal/cli"
+	"github.com/v2-labs/orender-dispatch/internal/procexec"
 )
 
 // version is the tool's version. A release build sets it with
@@ -13,5 +14,12 @@ var version = "dev"
 
 func main() {
 	streams := cli.Streams{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}
-	os.Exit(cli.Main(os.Args, streams, cli.Deps{Version: version}))
+	deps := cli.Deps{
+		Version:  version,
+		Getenv:   os.Getenv,
+		LookPath: procexec.LookPath,
+		Stat:     cli.OSStat{},
+		Runner:   procexec.NewOpenRenderRunner(os.Environ()),
+	}
+	os.Exit(cli.Main(os.Args, streams, deps))
 }

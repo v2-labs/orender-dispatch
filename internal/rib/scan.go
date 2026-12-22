@@ -4,11 +4,15 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
 )
+
+// ErrBinary reports binary-encoded RIB, which openRender does not read.
+var ErrBinary = errors.New("rib: binary RIB is not supported")
 
 // TokenKind says what a Token is.
 type TokenKind int
@@ -92,7 +96,7 @@ func scanText(data []byte) ([]Statement, error) {
 		c := s.data[s.pos]
 		switch {
 		case c >= 0x80:
-			return nil, fmt.Errorf("rib: binary RIB is not supported: byte 0x%02x at offset %d (line %d)", c, s.pos, s.line)
+			return nil, fmt.Errorf("%w: byte 0x%02x at offset %d (line %d)", ErrBinary, c, s.pos, s.line)
 		case isLetter(c):
 			statements = append(statements, Statement{Name: s.identifier(), Line: s.line})
 			depth = 0

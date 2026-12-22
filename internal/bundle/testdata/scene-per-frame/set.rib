@@ -1,0 +1,6 @@
+# Shared archive of the per-frame fixture.
+AttributeBegin
+  Color [0.5 0.4 0.3]
+  Translate 0 -1 0
+  Polygon "P" [-4 0 -4  4 0 -4  4 0 4  -4 0 4]
+AttributeEnd

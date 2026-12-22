@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/v2-labs/orender-dispatch/internal/openrender"
 )
 
 // programName is the name usage text and messages start with.
@@ -22,6 +24,14 @@ type Streams struct {
 type Deps struct {
 	// Version is the tool's version, set at build time. It is "dev" when empty.
 	Version string
+
+	// Getenv, LookPath, Stat and Runner are what bundle collect uses to find an openRender
+	// install and ask it for its version. A nil one is a hermetic default: an empty
+	// environment, nothing on the PATH, no file, a runner that cannot run.
+	Getenv   openrender.Getenv
+	LookPath openrender.LookPath
+	Stat     openrender.StatFS
+	Runner   openrender.Runner
 }
 
 // command is one entry of the command table. A command with sub is a group that only selects

@@ -1,0 +1,1 @@
+/* decoy: a common.slh beside the include directory, never chosen over the one beside main.sl */

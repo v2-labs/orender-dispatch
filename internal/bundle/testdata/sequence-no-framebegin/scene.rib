@@ -1,0 +1,6 @@
+# Fault: a sequence RIB with no FrameBegin cannot be split into frames.
+Display "output/seq.#3f.tif" "file" "rgba"
+Format 64 48 1
+WorldBegin
+  Sphere 1 -1 1 360
+WorldEnd

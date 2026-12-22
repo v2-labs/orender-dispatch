@@ -469,8 +469,12 @@ separator), and a local run of a bundle addressed through a mapped path.
   generated per-attempt `.orenderrc` (FR-014). It is configuration only, holds only
   `Option "searchpath"` lines, lives in a temporary directory outside the bundle, and is removed
   after the attempt. A bundle is assembled from RIB and assets that a producer supplies, through a collection step that copies referenced files in and rewrites
-  absolute references to relative ones only in the RIB statements it understands (`ReadArchive`,
-  `Option "searchpath"`, and string parameters that name existing files). It MUST leave any other
+  absolute references to relative ones, and relative names that contain a directory to the
+  bundle path of their copy, only in the RIB statements it understands (`ReadArchive`,
+  `Procedural "DelayedReadArchive"`, `Option "searchpath"`, and string parameters that name
+  existing files). A bare relative name (no `/`) stays as written. `DelayedReadArchive` is handled
+  like `ReadArchive`: its file is copied and followed, and its name is rewritten and checked, but
+  it is not expanded in place, because `orender` reads it at render time. It MUST leave any other
   absolute path as written, and `bundle verify` MUST report it (FR-026).
 - **FR-028**: A mismatch between the installed openRender's version and the manifest's version MUST
   be reported as one warning, in the run log and as a progress event, and the run MUST continue.

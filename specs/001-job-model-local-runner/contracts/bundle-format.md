@@ -125,10 +125,47 @@ of research R4.
   name in the same target directory) make collect fail with an error that names both sources.
 - **What it rewrites.** It rewrites the reference to the copy's relative path in exactly these
   places:
-  - the name of a `ReadArchive`;
+  - the name of a `ReadArchive`, and the name of a `Procedural "DelayedReadArchive" ["name"] [bound]`
+    (D3);
   - each absolute element of an `Option "searchpath"` value, leaving `&`, `@`, `.` and `%VAR%`
     elements as written;
   - a string parameter, of any statement, whose value is an absolute path to an existing file.
+- **Relative names (D1).** A relative name that contains a directory (`archives/set.rib`,
+  `wood/a.tex`) is rewritten to the bundle path of its copy (`scene/archives/set.rib`,
+  `textures/wood/a.tex`). A bare name (no `/`) is copied to the same place and stays as written,
+  because the launcher's search path finds it. This holds for the names of `ReadArchive` and
+  `DelayedReadArchive` and for the string parameter values collect copies. A relative name that
+  escapes with `..` fails the collection. `bundle verify` accepts the rewritten form: it reads
+  bundle paths.
+- **Lookup order (D2).** A relative name is looked for in this order, and the first file found
+  wins:
+  1. the directory of the main scene file (the first scene RIB of the collect, where `orender`
+     would run);
+  2. the directory of the file that holds the reference;
+  3. for a bare name only, each absolute element of the scene's own `Option "searchpath"` of the
+     matching kind, in the order the scene sets them: `archive` for `ReadArchive` and
+     `DelayedReadArchive`, `texture` for string parameters. An element under a `shared_roots` entry
+     is not searched.
+
+  The scene's own `Option "searchpath"` means the statements of the scene RIB the reference is
+  reached from, not options set inside archives. A file found through step 3 is copied like any
+  other. One function per side holds the lookup: collect's (copy and outputs share it) and
+  verify's (bundle paths).
+- **`DelayedReadArchive` (D3).** It is copied and followed for copying and rewriting, and
+  `bundle verify` applies `archive-name-length`, `path-character` and `absolute-path` to its name.
+  It is not expanded in place for the `Display` and `FrameBegin` of a frame, because `orender` reads
+  it lazily at render time inside the world block. It is not a flagged procedural: only `RunProgram`
+  and `DynamicLoad` are.
+- **Archive expansion.** `ReadArchive` is executed inline by `orender`, so collect and verify expand
+  it in place to learn the `Display` and `FrameBegin` statements of a frame. The expansion fails
+  with a clear error past 10 million expanded statements in one scene (a named constant). Verify
+  reports it as the rule `archive-expansion`; collect stops with the error.
+- **Early stop (D4).** Collect stops, before it writes a manifest or anything else into `--out`,
+  with exit 3 when the scene breaks one of two rules: `output-collision` (two frames name the same
+  output file) and `sequence-without-framebegin` (the layout is `sequence` and the RIB has no
+  `FrameBegin`, with or without `--frames`). The message names the rule id and the files. It does
+  not suggest `--frames`. The `ri.tif` placeholder of a frame with no `Display` is not a collision;
+  verify reports `no-display`.
 - **What it leaves.** Any other absolute path is left as written, and verification reports it.
 - **Compression.** A gzip-compressed RIB is rewritten and written back compressed.
 - **The producer's RIB itself** is otherwise copied byte for byte. The tool writes no scene RIB of its own
@@ -157,6 +194,7 @@ All rules run in one pass. Every violation is reported. A rule failure makes the
 | `binary-rib` | A RIB uses the binary encoding, which openRender does not read. |
 | `template` | `template.json` fails the job-model validator (each error with its JSON path). |
 | `frames-mismatch` | A frame of `frames` has no RIB (`per-frame`) or no `FrameBegin` block (`sequence`). |
+| `archive-expansion` | The archives of a scene RIB expand to more than 10 million statements (or read each other without end). |
 
 **Notes (do not fail the check, A-2).** A note is reported with the rule id below and never changes
 the exit code.
