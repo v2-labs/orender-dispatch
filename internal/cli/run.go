@@ -33,6 +33,8 @@ type runOptions struct {
 	progress string
 	// resume is the command resume: a saved state must exist and --restart is not an option.
 	resume bool
+	// The three --allow options: each permits one kind of flagged code of the bundle.
+	allowRunProgram, allowDynamicLoad, allowNativeCode bool
 }
 
 // runCommand is run: it runs a bundle on this machine (contracts/cli.md).
@@ -64,6 +66,9 @@ func runLikeCommand(deps Deps, name, summary string, resume bool) command {
 			listFlag(fs, "param", &o.params, "override a job parameter, Name=value (repeatable)")
 			fs.StringVar(&o.home, "openrender-home", "", "the openRender install passed to every launcher call (default: lookup)")
 			fs.StringVar(&o.progress, "progress", progressHuman, "how progress is written: human, or json for JSON Lines events on stdout with the text on stderr")
+			fs.BoolVar(&o.allowRunProgram, "allow-run-program", false, `allow Procedural "RunProgram" in the bundle's scene`)
+			fs.BoolVar(&o.allowDynamicLoad, "allow-dynamic-load", false, `allow Procedural "DynamicLoad" in the bundle's scene`)
+			fs.BoolVar(&o.allowNativeCode, "allow-native-code", false, "allow native files in the bundle and Display types that the install does not ship")
 			fs.StringVar(&o.runDir, "run-dir", "", "where the state and the logs go (default: <bundle>/run)")
 			if !resume {
 				fs.BoolVar(&o.restart, "restart", false, "discard the saved state of this bundle and start again")
@@ -82,9 +87,10 @@ func (o *runOptions) fail(inv invocation, code int, format string, args ...any) 
 }
 
 // execute is the preflight of contracts/cli.md and the run. The checks come in its order: the
-// options, the bundle (exit 3), the install (exit 7), its version (a warning), the run
-// directory and the identity of its state (exit 7 and 6), then the tasks. The allow options are
-// a later phase's.
+// options, the bundle (exit 3), the flagged code it holds (exit 6), the install (exit 7), the
+// Display types against that install (exit 6), its version (a warning), the run directory and
+// the identity of its state (exit 7 and 6), then the tasks. No process starts before the last
+// of the refusals, not even orender -v.
 func (o *runOptions) execute(inv invocation, deps Deps) int {
 	// 1. The options, as far as they stand on their own.
 	if o.progress != progressHuman && o.progress != progressJSON {
@@ -101,7 +107,7 @@ func (o *runOptions) execute(inv invocation, deps Deps) int {
 
 	// 2. The bundle.
 	fsys := os.DirFS(root)
-	report, err := bundle.Verify(fsys)
+	report, err := bundle.Verify(fsys, nil)
 	if err != nil {
 		return bundleFailure(inv, "run", err)
 	}
@@ -136,6 +142,7 @@ func (o *runOptions) execute(inv invocation, deps Deps) int {
 		Processes: o.processes, Threads: o.threads, ThreadsPerTask: perTask, ParamThreads: paramThreads,
 		Oversubscribe: o.oversubscribe, Retries: o.retries, RunDir: o.runDir, Restart: o.restart,
 		Timeout: o.timeout, Grace: o.grace, Cores: deps.NumCPU(),
+		AllowRunProgram: o.allowRunProgram, AllowDynamicLoad: o.allowDynamicLoad, AllowNativeCode: o.allowNativeCode,
 	})
 	if err != nil {
 		return o.fail(inv, ExitUsage, "%s", strings.TrimPrefix(err.Error(), runner.ErrUsage.Error()+": "))
@@ -161,11 +168,20 @@ func (o *runOptions) execute(inv invocation, deps Deps) int {
 		return o.fail(inv, ExitInternal, "the path of this program is unknown, so a task cannot start it")
 	}
 
-	// 4. The install.
+	// 3. The flagged code: procedurals and native files, from the manifest and from the bundle
+	// check together. The Display types wait for the install.
+	if err := runner.CheckCode(loaded.Manifest, report, options); err != nil {
+		return o.fail(inv, ExitRefused, "%v", err)
+	}
+
+	// 4. The install, and the Display types against its own list of standard types.
 	home, _ := params.Raw("OpenRenderHome")
 	install, err := openrender.Locate(home, deps.Getenv, deps.LookPath, deps.Stat)
 	if err != nil {
 		return o.fail(inv, ExitEnvironment, "%v", err)
+	}
+	if err := runner.CheckDisplayTypes(loaded.Manifest, report, install, options); err != nil {
+		return o.fail(inv, ExitRefused, "%v", err)
 	}
 	// 5. Its version. A mismatch is a warning of the run, and a probe that fails is no reason
 	// to refuse (the run warns once): the launcher of every task finds out whether orender runs.

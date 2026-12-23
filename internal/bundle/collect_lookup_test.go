@@ -391,7 +391,7 @@ func TestVerifyReportsAnExpansionPastItsBudget(t *testing.T) {
 	files := fixtureFiles(t)
 	files["scene/shot.0001.rib"] = "FrameBegin 1\nReadArchive \"set.rib\"\nReadArchive \"set.rib\"\nReadArchive \"set.rib\"\nFrameEnd\n"
 	files["scene/set.rib"] = "Display \"output/shot.#4f.tif\" \"file\" \"rgba\"\nSphere 1 -1 1 360\nSphere 1 -1 1 360\n"
-	report, err := verifyLimit(mapFS(withManifest(t, files, nil)), 5)
+	report, err := verifyLimit(mapFS(withManifest(t, files, nil)), 5, nil)
 	if err != nil {
 		t.Fatalf("verifyLimit: %v", err)
 	}

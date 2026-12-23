@@ -15,6 +15,7 @@ import (
 
 	"github.com/v2-labs/orender-dispatch/internal/framerange"
 	"github.com/v2-labs/orender-dispatch/internal/jobmodel"
+	"github.com/v2-labs/orender-dispatch/internal/openrender"
 	"github.com/v2-labs/orender-dispatch/internal/rib"
 )
 
@@ -51,8 +52,9 @@ type verifier struct {
 	limit    int // the most statements a scene RIB may expand to
 }
 
-// checkContents runs the rules that read file contents and adds what they find to report.
-func checkContents(fsys fs.FS, manifest Manifest, actual []FileEntry, report *Report, limit int) error {
+// checkContents runs the rules that read file contents and adds what they find to report. It
+// ends by recomputing the flags and comparing them with the manifest's.
+func checkContents(fsys fs.FS, manifest Manifest, actual []FileEntry, report *Report, limit int, install *openrender.Install) error {
 	v := &verifier{fsys: fsys, manifest: manifest, present: map[string]bool{}, report: report, ribs: map[string]*ribFile{}, limit: limit}
 	for _, entry := range actual {
 		v.present[entry.Path] = true
@@ -66,7 +68,16 @@ func checkContents(fsys fs.FS, manifest Manifest, actual []FileEntry, report *Re
 	if err := v.jsonFile(ParameterValuesFile, false); err != nil {
 		return err
 	}
-	return v.scene(actual)
+	if err := v.scene(actual); err != nil {
+		return err
+	}
+	found, err := v.flags(entryPaths(actual), install)
+	if err != nil {
+		return err
+	}
+	report.Procedurals, report.Native, report.Displays = found.procedurals, found.native, found.displays
+	report.Notes = append(report.Notes, divergenceNotes(manifest, found)...)
+	return nil
 }
 
 func (v *verifier) violate(violation Violation) {

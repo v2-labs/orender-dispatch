@@ -10,7 +10,7 @@ import (
 
 func TestVerifyAcceptsAValidBundle(t *testing.T) {
 	files := validBundle(t)
-	report, err := Verify(mapFS(files))
+	report, err := Verify(mapFS(files), nil)
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
@@ -27,7 +27,7 @@ func TestVerifyReportsAChangedAMissingAndAnUnreferencedFileInOneRun(t *testing.T
 	files["scene/set.rib"] += "# edited\n"
 	delete(files, "textures/wood.tex")
 	files["scene/extra.rib"] = "# not in the manifest\n"
-	report, err := Verify(mapFS(files))
+	report, err := Verify(mapFS(files), nil)
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestVerifyDetectsAChangeThatKeepsTheSize(t *testing.T) {
 	files := validBundle(t)
 	content := files["textures/wood.tex"]
 	files["textures/wood.tex"] = "X" + content[1:]
-	report, err := Verify(mapFS(files))
+	report, err := Verify(mapFS(files), nil)
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestVerifyIgnoresTheThreeIgnoredDirectories(t *testing.T) {
 	files["generated/shaders/wood.rslo"] = "object"
 	files["run/state.json"] = "{}"
 	fsys := &recordingFS{files: mapFS(files)}
-	report, err := Verify(fsys)
+	report, err := Verify(fsys, nil)
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestVerifyIgnoresTheThreeIgnoredDirectories(t *testing.T) {
 func TestVerifyAcceptsAnAssetReferencesFileAndItsAbsolutePaths(t *testing.T) {
 	files := validBundle(t)
 	files["asset_references.json"] = `{"assetReferences": {"inputs": {"filenames": ["/mnt/render/shared/wood.tex"]}}}` + "\n"
-	report, err := Verify(mapFS(files))
+	report, err := Verify(mapFS(files), nil)
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestVerifyChecksAnAssetReferencesFileTheManifestLists(t *testing.T) {
 	files["asset_references.json"] = "{}\n"
 	listed := withManifest(t, files, nil)
 	listed["asset_references.json"] = `{"edited": true}` + "\n"
-	report, err := Verify(mapFS(listed))
+	report, err := Verify(mapFS(listed), nil)
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestVerifyOfAMovedBundleNeedsNoEdit(t *testing.T) {
 	writeTree(t, first, validBundle(t))
 	check := func(root string) {
 		t.Helper()
-		report, err := Verify(os.DirFS(root))
+		report, err := Verify(os.DirFS(root), nil)
 		if err != nil {
 			t.Fatalf("Verify(%s): %v", root, err)
 		}
@@ -154,7 +154,7 @@ func TestVerifyOfAnUnreadableBundleIsAnError(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := Verify(mapFS(tc.files))
+			_, err := Verify(mapFS(tc.files), nil)
 			if !errors.Is(err, ErrUnreadable) {
 				t.Fatalf("Verify error = %v, want ErrUnreadable", err)
 			}

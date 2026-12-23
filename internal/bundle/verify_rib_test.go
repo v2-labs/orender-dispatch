@@ -21,7 +21,7 @@ func ruleIDs(report Report) []string {
 // verifyFiles verifies an in-memory bundle.
 func verifyFiles(t *testing.T, files map[string]string) Report {
 	t.Helper()
-	report, err := Verify(mapFS(files))
+	report, err := Verify(mapFS(files), nil)
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}

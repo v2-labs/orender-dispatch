@@ -90,7 +90,7 @@ func bundleCommand(deps Deps) command {
 	return command{
 		name:    "bundle",
 		summary: "Collect, verify and show job bundles",
-		sub:     []command{collectCommand(deps), verifyCommand(), showCommand()},
+		sub:     []command{collectCommand(deps), verifyCommand(deps), showCommand(deps)},
 	}
 }
 
@@ -149,6 +149,7 @@ func collectCommand(deps Deps) command {
 				return bundleFailure(inv, "bundle collect", err)
 			}
 			opts.OpenRenderVersion = resolved
+			opts.Install = bundle.FindInstall(home, deps.Getenv, deps.LookPath, deps.Stat)
 			report, err := bundle.Collect(opts)
 			if err != nil {
 				return bundleFailure(inv, "bundle collect", err)
@@ -158,7 +159,7 @@ func collectCommand(deps Deps) command {
 	}
 }
 
-func verifyCommand() command {
+func verifyCommand(deps Deps) command {
 	var asJSON bool
 	return command{
 		name:    "verify",
@@ -170,7 +171,8 @@ func verifyCommand() command {
 		minOperands: 1,
 		maxOperands: 1,
 		run: func(inv invocation) int {
-			report, err := bundle.Verify(os.DirFS(inv.operands[0]))
+			deps := deps.withDefaults()
+			report, err := bundle.Verify(os.DirFS(inv.operands[0]), bundle.FindInstall("", deps.Getenv, deps.LookPath, deps.Stat))
 			if err != nil {
 				return bundleFailure(inv, "bundle verify", err)
 			}
@@ -179,7 +181,7 @@ func verifyCommand() command {
 	}
 }
 
-func showCommand() command {
+func showCommand(deps Deps) command {
 	var asJSON bool
 	return command{
 		name:    "show",
@@ -191,7 +193,8 @@ func showCommand() command {
 		minOperands: 1,
 		maxOperands: 1,
 		run: func(inv invocation) int {
-			summary, err := bundle.Show(os.DirFS(inv.operands[0]))
+			deps := deps.withDefaults()
+			summary, err := bundle.Show(os.DirFS(inv.operands[0]), bundle.FindInstall("", deps.Getenv, deps.LookPath, deps.Stat))
 			if err != nil {
 				return bundleFailure(inv, "bundle show", err)
 			}

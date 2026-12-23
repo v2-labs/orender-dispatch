@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
+
+	"github.com/v2-labs/orender-dispatch/internal/openrender"
 )
 
 // ErrUnreadable reports a bundle that cannot be verified because its manifest is missing,
@@ -17,12 +19,18 @@ var ErrUnreadable = errors.New("bundle: unreadable")
 // contracts/bundle-format.md in one pass, and reports every failure. It reads nothing outside
 // fsys and never opens output/, generated/ or run/. An error means the bundle could not be
 // checked at all (ErrUnreadable) or that a file could not be read.
-func Verify(fsys fs.FS) (Report, error) {
-	return verifyLimit(fsys, maxExpandedStatements)
+//
+// It recomputes the procedural and native-code flags from the RIB scan and the files whatever
+// the manifest says (A-2): they fill Report.Procedurals and Report.Native and never fail the
+// bundle, and a difference from the manifest's lists is a note. install is the openRender install
+// whose display drivers decide which Display types are standard; nil means none, and the
+// built-in list of contracts/bundle-format.md applies (P-28).
+func Verify(fsys fs.FS, install *openrender.Install) (Report, error) {
+	return verifyLimit(fsys, maxExpandedStatements, install)
 }
 
 // verifyLimit is Verify with its own bound on the statements a scene RIB may expand to.
-func verifyLimit(fsys fs.FS, limit int) (Report, error) {
+func verifyLimit(fsys fs.FS, limit int, install *openrender.Install) (Report, error) {
 	data, err := fs.ReadFile(fsys, ManifestFile)
 	if err != nil {
 		return Report{}, fmt.Errorf("%w: reading %s: %v", ErrUnreadable, ManifestFile, err)
@@ -43,7 +51,7 @@ func verifyLimit(fsys fs.FS, limit int) (Report, error) {
 			Message: "the path is not valid UTF-8, or has an empty or dot component"})
 	}
 	slices.Sort(report.Unreferenced)
-	if err := checkContents(fsys, manifest, actual, &report, limit); err != nil {
+	if err := checkContents(fsys, manifest, actual, &report, limit, install); err != nil {
 		return Report{}, err
 	}
 	sortFindings(&report)
@@ -95,6 +103,9 @@ const (
 	// RuleArchiveExpansion is added too: the archives of a scene RIB expand to more than
 	// maxExpandedStatements statements, or read each other without end.
 	RuleArchiveExpansion = "archive-expansion"
+	// RuleFlagsDivergence is the one note: the flags recomputed from the scene and the files
+	// differ from the manifest's lists (A-2). It never fails a bundle.
+	RuleFlagsDivergence = "flags-divergence"
 )
 
 // sortFindings puts the findings in one stable order: by file, then line, then rule.

@@ -39,6 +39,10 @@ type Report struct {
 	Procedurals    []ProceduralFlag           `json:"procedurals"`
 	Native         []NativeFlag               `json:"native"`
 	Notes          []Violation                `json:"notes"`
+	// Displays is every Display statement the RIB scan found, with its type. Run decides the
+	// display types against the install it locates (cli.md, step 4) and has no other way to
+	// learn them. It is not part of the text or the JSON.
+	Displays []DisplayUse `json:"-"`
 }
 
 // Valid reports whether the bundle passed every rule that makes it fail.

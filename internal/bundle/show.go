@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/v2-labs/orender-dispatch/internal/jobmodel"
+	"github.com/v2-labs/orender-dispatch/internal/openrender"
 )
 
 // ShowParameter is one job parameter with the value the bundle gives it: the value of
@@ -38,8 +40,10 @@ type Summary struct {
 }
 
 // Show summarises the bundle in fsys. A bundle whose manifest or template cannot be read is an
-// error that wraps ErrUnreadable.
-func Show(fsys fs.FS) (Summary, error) {
+// error that wraps ErrUnreadable. The procedural and native flags it shows are recomputed from
+// the scene and the files, as verify does (A-2), united with the manifest's own, which is what
+// run refuses on. install is as for Verify: nil uses the built-in list of Display types.
+func Show(fsys fs.FS, install *openrender.Install) (Summary, error) {
 	data, err := fs.ReadFile(fsys, ManifestFile)
 	if err != nil {
 		return Summary{}, fmt.Errorf("%w: reading %s: %v", ErrUnreadable, ManifestFile, err)
@@ -60,6 +64,14 @@ func Show(fsys fs.FS) (Summary, error) {
 	if err != nil {
 		return Summary{}, err
 	}
+	paths, err := flagPaths(fsys)
+	if err != nil {
+		return Summary{}, err
+	}
+	found, err := recomputeFlags(fsys, manifest.SharedRoots, paths, install)
+	if err != nil {
+		return Summary{}, err
+	}
 	summary := Summary{
 		Job:               job.Name,
 		Layout:            manifest.Scene.Layout,
@@ -69,8 +81,8 @@ func Show(fsys fs.FS) (Summary, error) {
 		Steps:             []string{},
 		Parameters:        []ShowParameter{},
 		Presteps:          manifest.withEmptyLists().Presteps,
-		Procedurals:       manifest.withEmptyLists().Procedurals,
-		Native:            manifest.withEmptyLists().Native,
+		Procedurals:       MergeProcedurals(manifest.Procedurals, found.procedurals),
+		Native:            MergeNative(manifest.Native, found.native),
 		SharedRoots:       manifest.withEmptyLists().SharedRoots,
 		FileCount:         len(manifest.Files),
 	}
@@ -91,6 +103,16 @@ func Show(fsys fs.FS) (Summary, error) {
 		}
 	}
 	return summary, nil
+}
+
+// flagPaths lists the files the flag scans look at: every file outside the ignored directories
+// whose name an fs.FS can open.
+func flagPaths(fsys fs.FS) ([]string, error) {
+	paths, err := listFiles(fsys)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(paths, func(p string) bool { return !fs.ValidPath(p) }), nil
 }
 
 // parameterValues reads parameter_values.json; a bundle without one gives no values.

@@ -14,7 +14,7 @@ func TestShowSummarisesACollectedBundle(t *testing.T) {
 	opts.Shaders = []string{absTestdata(t, "scene-per-frame/wood.sl")}
 	opts.Threads = 4
 	mustCollect(t, opts)
-	got, err := Show(os.DirFS(opts.Out))
+	got, err := Show(os.DirFS(opts.Out), nil)
 	if err != nil {
 		t.Fatalf("Show: %v", err)
 	}
@@ -55,7 +55,7 @@ func TestShowRendersTextAndJSON(t *testing.T) {
 		m.Procedurals = []ProceduralFlag{{Kind: KindRunProgram, File: "scene/set.rib", Line: 42, Statement: `Procedural "RunProgram" ["gen" ""]`}}
 		m.SharedRoots = []string{"/mnt/render"}
 	})
-	summary, err := Show(mapFS(files))
+	summary, err := Show(mapFS(files), nil)
 	if err != nil {
 		t.Fatalf("Show: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestShowOfAnUnreadableBundleIsAnError(t *testing.T) {
 	}
 	noManifest := map[string]string{TemplateFile: valid[TemplateFile]}
 	for name, files := range map[string]map[string]string{"no manifest": noManifest, "no template": noTemplate} {
-		if _, err := Show(mapFS(files)); !errors.Is(err, ErrUnreadable) {
+		if _, err := Show(mapFS(files), nil); !errors.Is(err, ErrUnreadable) {
 			t.Errorf("%s: error = %v, want ErrUnreadable", name, err)
 		}
 	}
@@ -116,7 +116,7 @@ func TestShowOfAnUnreadableBundleIsAnError(t *testing.T) {
 		broken[name] = content
 	}
 	broken[TemplateFile] = "not json"
-	if _, err := Show(mapFS(broken)); !errors.Is(err, ErrUnreadable) {
+	if _, err := Show(mapFS(broken), nil); !errors.Is(err, ErrUnreadable) {
 		t.Errorf("a template that is not JSON: error = %v, want ErrUnreadable", err)
 	}
 }
@@ -124,7 +124,7 @@ func TestShowOfAnUnreadableBundleIsAnError(t *testing.T) {
 func TestShowDoesNotNeedTheFilesToVerify(t *testing.T) {
 	files := validBundle(t)
 	files["scene/set.rib"] += "# changed after the manifest\n"
-	if _, err := Show(mapFS(files)); err != nil {
+	if _, err := Show(mapFS(files), nil); err != nil {
 		t.Fatalf("Show of a bundle that fails verification: %v", err)
 	}
 }

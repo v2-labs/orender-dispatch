@@ -60,6 +60,10 @@ type CollectOptions struct {
 	Threads           int           // the default of ThreadsPerTask
 	Name              string        // the job name; default the first scene file's base name
 	Scenes            []string      // the producer's RIB files
+	// Install is the openRender install collect found, whose display drivers decide which
+	// Display types are standard (P-28). Nil is no install: the built-in list applies and
+	// collect still succeeds.
+	Install *openrender.Install
 }
 
 // VersionRequest says where the manifest's openRender version comes from: the version given, or
@@ -86,6 +90,21 @@ func ResolveVersion(ctx context.Context, req VersionRequest, env openrender.Gete
 		return "", fmt.Errorf("%w: %w", ErrNoVersion, err)
 	}
 	return version, nil
+}
+
+// FindInstall locates the openRender install whose display drivers decide which Display types
+// are standard (P-28), without running anything. home is the --openrender-home value ("" or
+// "auto" for none). It returns nil when no install is found, and for one whose display
+// directory cannot be determined: the built-in list then applies and nothing fails.
+func FindInstall(home string, env openrender.Getenv, look openrender.LookPath, stat openrender.StatFS) *openrender.Install {
+	install, err := openrender.Locate(home, env, look, stat)
+	if err != nil && !errors.Is(err, openrender.ErrIncomplete) {
+		return nil
+	}
+	if len(install.SearchDirs[openrender.SearchDisplay]) == 0 {
+		return nil
+	}
+	return &install
 }
 
 // sceneFile is one scene RIB of the producer and the frame it stands for.
@@ -159,14 +178,19 @@ func Collect(opts CollectOptions) (Report, error) {
 		Frames:            frames,
 		Outputs:           plan.outputs,
 		Directories:       []DirEntry{{OutputDir, ContentsIgnored}, {GeneratedDir, ContentsIgnored}, {RunDir, ContentsIgnored}},
-		Procedurals:       []ProceduralFlag{},
-		Native:            []NativeFlag{},
 		SharedRoots:       opts.SharedRoots,
 		Presteps:          presteps,
 	}
 	if manifest.Files, err = ScanFiles(os.DirFS(opts.Out)); err != nil {
 		return Report{}, err
 	}
+	// The flags are what the scan of the bundle just written finds, which is what verify finds
+	// again (FR-047, FR-053).
+	flags, err := recomputeFlags(os.DirFS(opts.Out), opts.SharedRoots, entryPaths(manifest.Files), opts.Install)
+	if err != nil {
+		return Report{}, err
+	}
+	manifest.Procedurals, manifest.Native = flags.procedurals, flags.native
 	data, err := manifest.Encode()
 	if err != nil {
 		return Report{}, err
@@ -174,7 +198,7 @@ func Collect(opts CollectOptions) (Report, error) {
 	if err := os.WriteFile(filepath.Join(opts.Out, ManifestFile), data, 0o644); err != nil {
 		return Report{}, fmt.Errorf("bundle: %w", err)
 	}
-	return Verify(os.DirFS(opts.Out))
+	return Verify(os.DirFS(opts.Out), opts.Install)
 }
 
 // normalise checks the options and fills the defaults. Every refusal wraps ErrUsage, except a
