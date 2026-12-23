@@ -194,9 +194,10 @@ The format is specified in [contracts/bundle-format.md](contracts/bundle-format.
   bundle-relative path of the flagged file for the file kinds, and of the RIB that holds the
   `Display` for `display-type`.
   - `mach-o` and `elf` are found by the file's magic number.
-  - `library-name` is a file named `*.so`, `*.dylib` or `*.dsply`.
-  - `display-type` is a `Display` whose type is not standard. `statement` gives its RIB file and
-    line. It is empty for the file kinds.
+  - `library-name` is a file named `*.so`, `*.dylib` or `*.dsply`, or `.so` followed by one or
+    more numeric version parts (`libfoo.so.1`, `libfoo.so.1.2`), compared without regard to case.
+  - `display-type` is a `Display` whose type is not standard. `statement` is `file:line: <Display
+    statement>`: its RIB file, line and statement text. It is empty for the file kinds.
 - `StandardDisplayTypes(install *openrender.Install) map[string]bool` (P-28):
   - with an install, the built-in names that need no driver plus the base names of the install's
     `*.dsply` files;

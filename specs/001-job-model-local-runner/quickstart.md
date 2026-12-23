@@ -168,11 +168,15 @@ the `run` exits 7 naming the three places searched (and `collect` needs `--openr
 ## 6. Refusal of procedurals and native code (US6, SC-010, FR-053)
 
 ```bash
-# the bundles of section 4 ($B/runprogram, $B/native); these refusals come before any process, so no openRender is needed
+# the bundles of section 4 ($B/runprogram, $B/native); every refusal comes before any process starts
+# RunProgram is refused at preflight step 3, before the install is looked for: no openRender is needed
 orender-dispatch run "$B/runprogram"; echo "exit $?"                        # exit 6, names the statement, no process started
 orender-dispatch run --allow-run-program "$B/runprogram"; echo "exit $?"    # not refused: past exit 6 (7 without an openRender, else 0 or 4)
-orender-dispatch run "$B/native"; echo "exit $?"                            # exit 6, names the flagged statement (FR-053)
-orender-dispatch run --allow-native-code "$B/native"; echo "exit $?"        # not refused: past exit 6
+# the native fixture holds a Display type that is not standard (a display type, not a library file).
+# That type is decided at preflight step 4 (A-2), once the install is located, against the install's own
+# *.dsply files: with no openRender the run stops at the lookup with exit 7, before the type is decided
+orender-dispatch run "$B/native"; echo "exit $?"                            # exit 6 with an openRender whose displays lack "mydriver", naming the statement (FR-053); exit 7 without one
+orender-dispatch run --allow-native-code "$B/native"; echo "exit $?"        # not refused: past exit 6 (7 without an openRender)
 ```
 
 ## 7. Path mapping on one machine (US7)

@@ -216,9 +216,12 @@ the exit code.
   statement?}`.
 - It holds:
   - every Mach-O or ELF file in the bundle, found by its magic number;
-  - every file named `*.so`, `*.dylib` or `*.dsply` (`library-name`);
+  - every file named `*.so`, `*.dylib` or `*.dsply`, or `.so` followed by one or more numeric
+    version parts (`libfoo.so.1`, `libfoo.so.1.2`), compared without regard to case
+    (`library-name`; `libfoo.so.x`, `libfoo.so1` and `libfoo.so.1x` are not matched by name);
   - every `Display` whose type is not a standard type (`display-type`, with the RIB file and line
-    in `statement`). The standard types are defined below (P-28).
+    and the `Display` statement in `statement`, as `file:line: <statement>`). The standard types
+    are defined below (P-28).
 - The search paths the launcher generates hold no bundle directory for displays, procedurals or
   shadeop modules (research R1). A bundle's native code is still reachable through a name that
   contains a directory: `orender` opens such a name as written.

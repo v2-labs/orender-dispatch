@@ -88,6 +88,43 @@ func IsStandardDisplayType(standard map[string]bool, typ string) bool {
 // because a case-insensitive file system loads a library by either spelling.
 func libraryNameSuffixes() []string { return []string{".so", ".dylib", driverFileSuffix} }
 
+// isLibraryName says whether the path names a library: it ends in one of libraryNameSuffixes, or
+// in ".so" followed by one or more numeric version parts (libfoo.so.1, libfoo.so.1.2). The
+// comparison ignores case. "libfoo.so.x", "libfoo.so1" and "libfoo.so.1x" are not library names.
+func isLibraryName(p string) bool {
+	lower := strings.ToLower(p)
+	for _, suffix := range libraryNameSuffixes() {
+		if strings.HasSuffix(lower, suffix) {
+			return true
+		}
+	}
+	rest := lower
+	for {
+		dot := strings.LastIndexByte(rest, '.')
+		if dot < 0 || !isDecimal(rest[dot+1:]) {
+			break
+		}
+		rest = rest[:dot]
+		if strings.HasSuffix(rest, ".so") {
+			return true
+		}
+	}
+	return false
+}
+
+// isDecimal reports whether s is one or more ASCII digits.
+func isDecimal(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // nativeFileFlags returns the flags of the files at paths of fsys: a file whose first bytes are
 // the magic number of an ELF or Mach-O file that debug/elf or debug/macho then accepts, and a
 // file named like a library. A file that holds both gives both flags. A path that cannot be opened
@@ -102,12 +139,8 @@ func nativeFileFlags(fsys fs.FS, paths []string) ([]NativeFlag, error) {
 		if kind != "" {
 			flags = append(flags, NativeFlag{Path: p, Kind: kind})
 		}
-		lower := strings.ToLower(p)
-		for _, suffix := range libraryNameSuffixes() {
-			if strings.HasSuffix(lower, suffix) {
-				flags = append(flags, NativeFlag{Path: p, Kind: KindLibraryName})
-				break
-			}
+		if isLibraryName(p) {
+			flags = append(flags, NativeFlag{Path: p, Kind: KindLibraryName})
 		}
 	}
 	sortNative(flags)

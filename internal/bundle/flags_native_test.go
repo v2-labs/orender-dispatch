@@ -230,6 +230,18 @@ func TestNativeFileFlagsByMagicNumberAndName(t *testing.T) {
 		"textures/libgen.dylib":   {Data: []byte("text")},
 		"textures/LIBGEN.SO":      {Data: []byte("text")},
 		"textures/libgen.so.1":    {Data: []byte("text")},
+		"textures/libgen.so.1.2":  {Data: []byte("text")},
+		"textures/LIBGEN.SO.12":   {Data: []byte("text")},
+		"textures/libgen.so.x":    {Data: []byte("text")},
+		"textures/libgen.so.1x":   {Data: []byte("text")},
+		"textures/libgen.so.1.x":  {Data: []byte("text")},
+		"textures/libgen.so.":     {Data: []byte("text")},
+		"textures/libgen.so..1":   {Data: []byte("text")},
+		"textures/libgen.so1":     {Data: []byte("text")},
+		"textures/libgen.so-1":    {Data: []byte("text")},
+		"textures/libgen.dylib.1": {Data: []byte("text")},
+		"textures/libgen.1.so":    {Data: []byte("text")},
+		"textures/dir.so.1/inner": {Data: []byte("a file under a directory called .so.1")},
 		"shaders/real.so":         {Data: elfHeader()},
 		"scene/not-a-binary.rib":  {Data: []byte("Sphere 1 -1 1 360\n")},
 		"textures/truncated.elf":  {Data: elfHeader()[:20]},
@@ -252,12 +264,17 @@ func TestNativeFileFlagsByMagicNumberAndName(t *testing.T) {
 		{Path: "textures/LIBGEN.SO", Kind: KindLibraryName},
 		{Path: "textures/driver.dsply", Kind: KindLibraryName},
 		{Path: "textures/libgen.dylib", Kind: KindLibraryName},
+		{Path: "textures/LIBGEN.SO.12", Kind: KindLibraryName},
+		{Path: "textures/libgen.1.so", Kind: KindLibraryName},
 		{Path: "textures/libgen.so", Kind: KindLibraryName},
+		{Path: "textures/libgen.so.1", Kind: KindLibraryName},
+		{Path: "textures/libgen.so.1.2", Kind: KindLibraryName},
 		{Path: "textures/mach.dat", Kind: KindMachO},
 		{Path: "textures/plain.bin", Kind: KindELF},
 		{Path: "textures/universal.dat", Kind: KindMachO},
 	}
 	sortNative(got)
+	sortNative(want)
 	if len(want) == 0 || !slices.Equal(got, want) {
 		t.Fatalf("flags:\n got %+v\nwant %+v", got, want)
 	}
