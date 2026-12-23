@@ -291,6 +291,11 @@ func (s *scenario) renderDirect(t *testing.T, dir string, frame, threadCount int
 	if err != nil {
 		t.Fatalf("DirectRun: %v", err)
 	}
+	// orender creates no directory for a Display: the launcher makes OutputDir for the
+	// runner, so a direct render makes it here.
+	if err := os.MkdirAll(filepath.Join(dir, "output"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	private := t.TempDir()
 	if err := os.WriteFile(filepath.Join(private, ".orenderrc"), []byte(direct.RC), 0o600); err != nil {
 		t.Fatal(err)

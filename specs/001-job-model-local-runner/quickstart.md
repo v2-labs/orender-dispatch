@@ -53,7 +53,7 @@ done
 ```
 
 Expected: all four builds succeed. The package's static-link test confirms the host binary and the
-two cross-built Linux binaries (Linux: no `PT_INTERP`, no `DT_NEEDED`; macOS: only `libSystem`;
+two cross-built Linux binaries (Linux: no `PT_INTERP`, no `DT_NEEDED`; macOS: only `libSystem` and `libresolv`, which Go's `os` package binds with or without cgo;
 FR-046, SC-011). Then put the host binary first on `PATH` for the steps below, under its own name:
 
 ```bash

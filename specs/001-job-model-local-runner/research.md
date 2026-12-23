@@ -454,7 +454,7 @@ risks building against a contract that changes at 067's clarify stage.
 ## R11. Static binary (P-15)
 
 **Facts.** With `CGO_ENABLED=0` Go produces a fully static ELF binary on Linux (no `PT_INTERP`, no
-`DT_NEEDED`). On macOS, Go always links `/usr/lib/libSystem.B.dylib` dynamically, even with
+`DT_NEEDED`). On macOS, Go always links `/usr/lib/libSystem.B.dylib` (and `/usr/lib/libresolv.9.dylib`) dynamically, even with
 `CGO_ENABLED=0`, because Apple supports no static system-call interface. FR-046's former wording ("one statically
 linked binary ... for macOS arm64") could not hold literally; FR-046 and SC-011 were edited.
 
@@ -462,7 +462,7 @@ linked binary ... for macOS arm64") could not hold literally; FR-046 and SC-011 
 
 - "Statically linked" means:
   - **Linux:** no `PT_INTERP` and no `DT_NEEDED` entry;
-  - **macOS:** no imported library other than `libSystem`.
+  - **macOS:** no imported library other than `libSystem.B.dylib` and `libresolv.9.dylib`, both shipped with macOS (Go's `os` package binds `libresolv` with or without cgo).
 - Both are built with `CGO_ENABLED=0`.
 - A test reads the built binary with `debug/elf` and `debug/macho` (standard library). It builds
   through `go build -buildvcs=false` into `t.TempDir()`, for the host target only. Cross-target

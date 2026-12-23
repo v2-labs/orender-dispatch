@@ -554,7 +554,7 @@ separator), and a local run of a bundle addressed through a mapped path.
   - On Linux the binary MUST be statically linked: no program interpreter (`PT_INTERP`) and no
     needed library (`DT_NEEDED`).
   - On macOS, where Go always links the system library dynamically, it MUST import no library but
-    `libSystem`.
+    `libSystem` and `libresolv` (both ship with macOS; Go's `os` package binds `libresolv` with or without cgo).
   - A test MUST check the host binary with `debug/elf` and `debug/macho`.
   - The tool MUST NOT bundle openRender and MUST check the installed version against the manifest
     (FR-028).
@@ -679,7 +679,7 @@ separator), and a local run of a bundle addressed through a mapped path.
   was edited to list no flags (the runner's recomputed flags decide).
 - **SC-011**: The tool builds with `CGO_ENABLED=0` for each of macOS arm64, Linux x64 and Linux
   arm64. The Linux binaries have no program interpreter and no needed library. The macOS binary
-  imports only `libSystem`. A test checks the host binary with `debug/elf` and `debug/macho`. The
+  imports only `libSystem` and `libresolv` (both ship with macOS; Go's `os` package binds `libresolv` with or without cgo). A test checks the host binary with `debug/elf` and `debug/macho`. The
   unit and stub-runner test suites pass on macOS arm64 and Linux x64 with 0 tests needing the
   network and 0 calls to `git`.
 - **SC-012**: A cancelled task's process group is gone within the grace period plus 5 seconds in the

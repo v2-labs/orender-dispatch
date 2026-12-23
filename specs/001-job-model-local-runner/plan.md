@@ -29,7 +29,7 @@ column names the edit, and the spec has been edited.
 | P-12 | Run directory, re-run and resume. | Approved: `<bundle>/run/` by default, `--run-dir` to override. `run` resumes automatically on a matching identity; `--restart` discards the state. A different identity is refused with exit 6. | FR-039 states the default, the options and the refusal. |
 | P-13 | The template's openRender parameter. | Approved: `OpenRenderHome`, a `STRING` defaulting to `auto`. | FR-003 names it. |
 | P-14 | Forwarding openRender Spec 067's progress (FR-042). (R10) | Approved: schema 1.0.0 reserves a task state `progress` (`attempt`, `fraction`). Spec 001 ships state transitions only. Detection and forwarding are deferred to the follow-up issue v2-labs/orender-dispatch#7 (not a task of this spec). | FR-042 rewritten. |
-| P-15 | Static binary on macOS. (R11) | Approved: `CGO_ENABLED=0`. Linux: no `PT_INTERP`, no `DT_NEEDED`. macOS: no library but `libSystem`. A test checks with `debug/elf` and `debug/macho`. | FR-046 and SC-011 rewritten. |
+| P-15 | Static binary on macOS. (R11) | Approved: `CGO_ENABLED=0`. Linux: no `PT_INTERP`, no `DT_NEEDED`. macOS: no library but `libSystem` and `libresolv` (both ship with macOS; Go's `os` package binds `libresolv` with or without cgo). A test checks with `debug/elf` and `debug/macho`. | FR-046 and SC-011 rewritten. |
 | P-16 | Option parser. (R12) | Approved: the standard `flag` package, long options, options before operands. | none |
 | P-17 | `Frames` syntax. | Approved: the full OpenJD `IntRangeExpr`. `ToOrender` accepts `n`, `a-b` and `a-b:s` (`s > 0`) and rejects the rest with a reason. | none |
 | P-18 | Source of the manifest's openRender version. | Approved: probe the local `orender -v`. `--openrender-version` overrides; exit 7 when neither gives one. | none |
@@ -122,7 +122,7 @@ toolchain `go1.25.11` (GVM).
 - Tests use no network and no `git`.
 
 **Target Platform**: macOS arm64, Linux x64 and Linux arm64. `CGO_ENABLED=0` (static on Linux;
-macOS links only `libSystem`, P-15).
+macOS links only `libSystem` and `libresolv`, P-15).
 
 **Project Type**: CLI, one binary with subcommands.
 
