@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/v2-labs/orender-dispatch/internal/launcher"
 	"github.com/v2-labs/orender-dispatch/internal/openrender"
@@ -56,6 +57,8 @@ type Deps struct {
 	NumCPU func() int
 	// Entropy is where a new run's identifier comes from. The default is crypto/rand.
 	Entropy io.Reader
+	// Now stamps the progress events of a run. The default is time.Now.
+	Now func() time.Time
 }
 
 // command is one entry of the command table. A command with sub is a group that only selects

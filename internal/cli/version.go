@@ -5,10 +5,9 @@ import (
 	"flag"
 	"fmt"
 	"runtime"
-)
 
-// progressSchemaVersion is the version of the progress-event schema (contracts/progress-events.md).
-const progressSchemaVersion = "1.0.0"
+	"github.com/v2-labs/orender-dispatch/internal/progress"
+)
 
 // defaultVersion is the tool's version when the build sets none (P-26).
 const defaultVersion = "dev"
@@ -27,7 +26,7 @@ func versionCommand(deps Deps) command {
 		Version:               deps.Version,
 		GoVersion:             runtime.Version(),
 		Target:                runtime.GOOS + "/" + runtime.GOARCH,
-		ProgressSchemaVersion: progressSchemaVersion,
+		ProgressSchemaVersion: progress.SchemaVersion,
 	}
 	if info.Version == "" {
 		info.Version = defaultVersion
@@ -57,5 +56,5 @@ func versionCommand(deps Deps) command {
 
 // commands is the command table of the tool. A new subcommand is one more entry.
 func commands(deps Deps) []command {
-	return []command{versionCommand(deps), bundleCommand(deps), templateCommand(), launchCommand(deps), runCommand(deps), resumeCommand(deps), statusCommand()}
+	return []command{versionCommand(deps), bundleCommand(deps), templateCommand(), launchCommand(deps), runCommand(deps), resumeCommand(deps), statusCommand(), schemaCommand()}
 }

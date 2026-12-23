@@ -57,6 +57,9 @@ func (d Deps) withDefaults() Deps {
 	if d.Entropy == nil {
 		d.Entropy = rand.Reader
 	}
+	if d.Now == nil {
+		d.Now = time.Now
+	}
 	if d.Notify == nil {
 		d.Notify = func(...os.Signal) (<-chan os.Signal, func()) { return nil, func() {} }
 	}

@@ -1,6 +1,7 @@
 package progress
 
 import (
+	"bytes"
 	"encoding/json"
 	"time"
 )
@@ -23,6 +24,12 @@ const (
 	StateFailed    = "failed"
 	StateCancelled = "cancelled"
 	StateSkipped   = "skipped"
+	// StateProgress is the reserved state of a task that reports how far its attempt has come
+	// (attempt, fraction 0 to 1). The schema 1.0.0 carries it so that forwarding openRender Spec
+	// 067's per-frame progress adds no schema change later. Its detection and forwarding are
+	// deferred to v2-labs/orender-dispatch#7: nothing emits it, and no Event type carries a
+	// fraction yet.
+	StateProgress = "progress"
 )
 
 // Codes of a warning event.
@@ -33,9 +40,9 @@ const (
 	WarnOversubscribed    = "oversubscribed"
 )
 
-// Event is a progress event: a *RunEvent, *StepEvent, *TaskEvent or *WarningEvent. The fields
-// every event carries on the wire (schema, version, seq, time, run_id) are written by the JSON
-// emitter, which owns the sequence, so an event holds only what its kind says.
+// Event is a progress event: a *RunEvent, *StepEvent, *TaskEvent or *WarningEvent. The six fields
+// every event carries on the wire (schema, version, seq, time, run_id, kind) are written by the
+// JSON emitter, which owns the sequence, so an event holds only what its kind says.
 type Event interface {
 	// Kind is KindRun, KindStep, KindTask or KindWarning.
 	Kind() string
@@ -44,9 +51,24 @@ type Event interface {
 // Time is a time that is written as RFC 3339 UTC with milliseconds, as the schema asks.
 type Time time.Time
 
+// timeLayout is RFC 3339 in UTC with three digits of fraction, as the schema's pattern asks.
+const timeLayout = "2006-01-02T15:04:05.000Z"
+
 // MarshalJSON writes the time in UTC with three digits of fraction.
 func (t Time) MarshalJSON() ([]byte, error) {
-	return json.Marshal(time.Time(t).UTC().Format("2006-01-02T15:04:05.000Z"))
+	return marshal(time.Time(t).UTC().Format(timeLayout))
+}
+
+// marshal is json.Marshal without HTML escaping: an event's text is written as it is, the way the
+// tool's other JSON output is (<, > and & stay themselves). The result has no trailing newline.
+func marshal(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 // Counts are the terminal counts of a run.
@@ -70,18 +92,22 @@ type RunEvent struct {
 	ExitCode   *int    `json:"exit_code,omitempty"`
 }
 
-// MarshalJSON writes the event. resumed is a field of the started event, always present there
-// (false included), and of no other (contracts/progress-events.md).
+// MarshalJSON writes the event. The started event always carries resumed (false included),
+// processes, threads and tasks_total (0 included); no other state carries them
+// (contracts/progress-events.md).
 func (e *RunEvent) MarshalJSON() ([]byte, error) {
 	type plain RunEvent
 	wire := struct {
 		*plain
-		Resumed *bool `json:"resumed,omitempty"`
+		Resumed    *bool `json:"resumed,omitempty"`
+		Processes  *int  `json:"processes,omitempty"`
+		Threads    *int  `json:"threads,omitempty"`
+		TasksTotal *int  `json:"tasks_total,omitempty"`
 	}{plain: (*plain)(e)}
 	if e.State == StateStarted {
-		wire.Resumed = &e.Resumed
+		wire.Resumed, wire.Processes, wire.Threads, wire.TasksTotal = &e.Resumed, &e.Processes, &e.Threads, &e.TasksTotal
 	}
-	return json.Marshal(wire)
+	return marshal(wire)
 }
 
 // StepEvent is a change of state of a step.
@@ -90,6 +116,19 @@ type StepEvent struct {
 	State      string `json:"state"`
 	TasksTotal int    `json:"tasks_total,omitempty"`
 	Reason     string `json:"reason,omitempty"`
+}
+
+// MarshalJSON writes the event. A queued step always carries tasks_total (0 included).
+func (e *StepEvent) MarshalJSON() ([]byte, error) {
+	type plain StepEvent
+	wire := struct {
+		*plain
+		TasksTotal *int `json:"tasks_total,omitempty"`
+	}{plain: (*plain)(e)}
+	if e.State == StateQueued {
+		wire.TasksTotal = &e.TasksTotal
+	}
+	return marshal(wire)
 }
 
 // Logs are the paths of an attempt's logs, relative to the run directory.
@@ -126,11 +165,31 @@ type TaskEvent struct {
 	Reason      string  `json:"reason,omitempty"`
 }
 
+// MarshalJSON writes the event. frames is always an array, empty for a pre-step, never null.
+func (e *TaskEvent) MarshalJSON() ([]byte, error) {
+	type plain TaskEvent
+	c := plain(*e)
+	if c.Frames == nil {
+		c.Frames = []int{}
+	}
+	return marshal(c)
+}
+
 // WarningEvent is a warning: a machine code, the text a person reads, and details.
 type WarningEvent struct {
 	Code    string            `json:"code"`
 	Message string            `json:"message"`
-	Details map[string]string `json:"details,omitempty"`
+	Details map[string]string `json:"details"`
+}
+
+// MarshalJSON writes the event. details is always an object, empty when the warning has none.
+func (e *WarningEvent) MarshalJSON() ([]byte, error) {
+	type plain WarningEvent
+	c := plain(*e)
+	if c.Details == nil {
+		c.Details = map[string]string{}
+	}
+	return marshal(c)
 }
 
 func (*RunEvent) Kind() string     { return KindRun }

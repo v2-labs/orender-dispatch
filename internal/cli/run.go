@@ -14,7 +14,6 @@ import (
 	"github.com/v2-labs/orender-dispatch/internal/bundle"
 	"github.com/v2-labs/orender-dispatch/internal/openrender"
 	"github.com/v2-labs/orender-dispatch/internal/procexec"
-	"github.com/v2-labs/orender-dispatch/internal/progress"
 	"github.com/v2-labs/orender-dispatch/internal/runner"
 	"github.com/v2-labs/orender-dispatch/internal/runstate"
 )
@@ -29,6 +28,9 @@ type runOptions struct {
 	retries            int
 	runDir             string
 	restart            bool
+	// progress is how the run's events are written: human (text on stderr) or json (JSON Lines
+	// on stdout, with the text still on stderr).
+	progress string
 	// resume is the command resume: a saved state must exist and --restart is not an option.
 	resume bool
 }
@@ -61,6 +63,7 @@ func runLikeCommand(deps Deps, name, summary string, resume bool) command {
 			fs.DurationVar(&o.grace, "grace", 0, "SIGTERM to SIGKILL grace period, 1s to 10m (default: the template's notifyPeriodInSeconds)")
 			listFlag(fs, "param", &o.params, "override a job parameter, Name=value (repeatable)")
 			fs.StringVar(&o.home, "openrender-home", "", "the openRender install passed to every launcher call (default: lookup)")
+			fs.StringVar(&o.progress, "progress", progressHuman, "how progress is written: human, or json for JSON Lines events on stdout with the text on stderr")
 			fs.StringVar(&o.runDir, "run-dir", "", "where the state and the logs go (default: <bundle>/run)")
 			if !resume {
 				fs.BoolVar(&o.restart, "restart", false, "discard the saved state of this bundle and start again")
@@ -84,6 +87,9 @@ func (o *runOptions) fail(inv invocation, code int, format string, args ...any) 
 // a later phase's.
 func (o *runOptions) execute(inv invocation, deps Deps) int {
 	// 1. The options, as far as they stand on their own.
+	if o.progress != progressHuman && o.progress != progressJSON {
+		return o.fail(inv, ExitUsage, "--progress %q: want %s or %s", o.progress, progressHuman, progressJSON)
+	}
 	overrides, err := parseParams(o.params)
 	if err != nil {
 		return o.fail(inv, ExitUsage, "%v", err)
@@ -221,9 +227,10 @@ func (o *runOptions) execute(inv invocation, deps Deps) int {
 		case <-finished:
 		}
 	}()
+	emitter := newEmitter(o.progress, inv, deps, opened.State.RunID)
 	summary := runner.New(runner.Config{
 		Bundle: inv.operands[0], BundleRoot: root, RunDir: runDir, Executable: deps.Executable,
-		Environ: deps.Environ(), Starter: deps.Starter, Emitter: progress.NewHuman(inv.streams.Err),
+		Environ: deps.Environ(), Starter: deps.Starter, Emitter: emitter,
 		Log: runLog, Store: runstate.NewFileStore(runstate.OSFS(), runDir), Opened: &opened,
 		Options: options, Installed: installed, VersionError: versionError, BundleVersion: loaded.Manifest.OpenRenderVersion,
 	}).Run(ctx, graph)
