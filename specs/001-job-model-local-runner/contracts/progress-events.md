@@ -15,6 +15,10 @@ published and checked follows plan.md P-8. The reserved `progress` state is P-14
 - **Attempt output.** `orender`'s own stdout and stderr go to the attempt's log files, never to
   either stream (P-19).
 - **Order.** Events are written by one writer, in `seq` order. A line is never interleaved.
+- **A reader that goes away.** The first failed write to stdout (for example `EPIPE`, when the
+  reader closed its end) cancels the run as SIGINT does and the run exits 5; nothing more is
+  written to stdout, so a stream never has a hole in it, and it simply ends, with no `run` event
+  to close it. One line on stderr and in `run.log` names the cause (cli.md, `run`).
 
 ## Common fields (every event)
 
@@ -52,7 +56,7 @@ the event's own `version`, as printed by `orender-dispatch schema progress-event
 | `step` | string | always |
 | `state` | `queued` \| `started` \| `succeeded` \| `failed` \| `cancelled` | always |
 | `tasks_total` | integer | `queued` |
-| `reason` | string | `failed`, `cancelled` |
+| `reason` | string | `failed`, `cancelled` (always: `unknown` when the runner gave none) |
 
 ## `kind: task`
 

@@ -32,3 +32,16 @@ func (all emitters) Emit(e progress.Event) {
 		em.Emit(e)
 	}
 }
+
+// Err is the first error one of the emitters reported, nil when none did. The runner cancels the
+// run on it.
+func (all emitters) Err() error {
+	for _, em := range all {
+		if f, ok := em.(interface{ Err() error }); ok {
+			if err := f.Err(); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

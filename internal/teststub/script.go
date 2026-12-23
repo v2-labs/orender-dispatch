@@ -85,7 +85,9 @@ type Gauge struct {
 
 // Record is what one stub run recorded.
 type Record struct {
-	PID         int               `json:"pid"`
+	PID int `json:"pid"`
+	// PPID is the process that started the stub: the launcher, for a run through the CLI.
+	PPID        int               `json:"ppid"`
 	Argv        []string          `json:"argv"`
 	Cwd         string            `json:"cwd"`
 	Env         map[string]string `json:"env"`

@@ -110,6 +110,10 @@ func (e *RunEvent) MarshalJSON() ([]byte, error) {
 	return marshal(wire)
 }
 
+// ReasonUnknown is the reason of a failed or cancelled step whose runner gave none: the schema
+// asks for a reason on both states.
+const ReasonUnknown = "unknown"
+
 // StepEvent is a change of state of a step.
 type StepEvent struct {
 	Step       string `json:"step"`
@@ -118,13 +122,18 @@ type StepEvent struct {
 	Reason     string `json:"reason,omitempty"`
 }
 
-// MarshalJSON writes the event. A queued step always carries tasks_total (0 included).
+// MarshalJSON writes the event. A queued step always carries tasks_total (0 included), and a
+// failed or cancelled one always carries a reason: ReasonUnknown when the runner gave none.
 func (e *StepEvent) MarshalJSON() ([]byte, error) {
 	type plain StepEvent
+	copied := plain(*e)
+	if (e.State == StateFailed || e.State == StateCancelled) && copied.Reason == "" {
+		copied.Reason = ReasonUnknown
+	}
 	wire := struct {
 		*plain
 		TasksTotal *int `json:"tasks_total,omitempty"`
-	}{plain: (*plain)(e)}
+	}{plain: &copied}
 	if e.State == StateQueued {
 		wire.TasksTotal = &e.TasksTotal
 	}

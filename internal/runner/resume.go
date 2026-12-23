@@ -6,7 +6,11 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
+	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/v2-labs/orender-dispatch/internal/runstate"
@@ -64,6 +68,30 @@ func attemptsBefore(t runstate.TaskState) int {
 	n := 0
 	for _, a := range t.Attempts {
 		n = max(n, a.N)
+	}
+	return n
+}
+
+// attemptLogName is the name of a log file of an attempt: attempt-<N>.stdout.log or .stderr.log.
+var attemptLogName = regexp.MustCompile(`^attempt-([0-9]+)\.(?:stdout|stderr)\.log$`)
+
+// attemptsOnDisk is the highest attempt number that has a log in the task's log directory under
+// runDir, 0 when it has none. An attempt that was killed with SIGKILL, or by the machine dying,
+// never reached the state file but left its logs; a resume numbers its attempts past them, so the
+// partial logs are kept and never overwritten.
+func attemptsOnDisk(runDir string, task Task) int {
+	stdout, _ := attemptLogs(task, 1)
+	entries, err := os.ReadDir(filepath.Join(runDir, filepath.FromSlash(path.Dir(stdout))))
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range entries {
+		if m := attemptLogName.FindStringSubmatch(e.Name()); m != nil {
+			if v, err := strconv.Atoi(m[1]); err == nil {
+				n = max(n, v)
+			}
+		}
 	}
 	return n
 }

@@ -217,6 +217,12 @@ func (o *runOptions) execute(inv invocation, deps Deps) int {
 	defer cancel()
 	signals, stop := deps.Notify(procexec.TerminationSignals()...)
 	defer stop()
+	if o.progress == progressJSON {
+		// A reader of the progress stream that goes away must not end the process: the failed
+		// write is reported by the emitter and cancels the run, as an interrupt does.
+		_, stopPipe := deps.Notify(procexec.BrokenPipeSignals()...)
+		defer stopPipe()
+	}
 	finished := make(chan struct{})
 	interrupted := make(chan struct{})
 	go func() {
@@ -236,6 +242,9 @@ func (o *runOptions) execute(inv invocation, deps Deps) int {
 	}).Run(ctx, graph)
 	close(finished)
 	<-interrupted
+	if summary.ProgressError != nil {
+		fmt.Fprintln(inv.streams.Err, runner.ProgressFailureLine(summary.ProgressError, summary.ProgressCancelled))
+	}
 	if summary.StateError != nil {
 		fmt.Fprintf(inv.streams.Err, "%s %s: the run state could not be saved, a resume may redo work: %v\n", programName, inv.received[0], summary.StateError)
 	}

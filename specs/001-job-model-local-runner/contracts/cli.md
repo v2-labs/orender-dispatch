@@ -151,9 +151,22 @@ that belongs to this bundle (FR-039). The `Frames` parameter is not part of that
 **Exit status:** 0 when every task succeeded or was skipped, 4 when any task failed permanently, 5
 when cancelled.
 
+**A broken progress stream.** With `--progress json`, the first failed write of an event to stdout
+(a closed pipe, `EPIPE`, or any other write error) cancels the run exactly as SIGINT does: the
+running tasks get SIGTERM, then the grace period, then SIGKILL; the state is saved; and the run
+exits 5. One line names the cause, on stderr and in `run.log`:
+`orender-dispatch run: the progress output failed (<error>); the run is cancelled`. A write that
+fails after every task has ended has nothing left to cancel: the line is the same without the
+clause `; the run is cancelled`, and the exit status is the tasks' own. No event is
+written to stdout after the failed one. The process is not ended by SIGPIPE: `run` and `resume`
+ask to be notified of it during a JSON run. With `--progress human`
+nothing changes: stdout is not written.
+
 ### `orender-dispatch resume [options] <bundle>`
 
-The same as `run` without `--restart`, except that a missing state file is an error (exit 6).
+The same as `run` without `--restart`, except that a missing state file is an error (exit 6). That
+includes `--progress json` and its broken-stream rule: a reader that goes away cancels a resumed
+run as it does a `run` ("A broken progress stream" above).
 
 ### `orender-dispatch status [--json] [--run-dir <dir>] <bundle>`
 

@@ -55,10 +55,22 @@ type Summary struct {
 	// StateError is the first error of saving the run state, nil when every save worked. A run
 	// goes on when one fails: the exit status is the tasks'.
 	StateError error
+	// ProgressError is the first error the emitter reported (a progress stream whose reader went
+	// away), nil when there was none. The run was cancelled when it came (ProgressFailureLine).
+	ProgressError error
+	// ProgressCancelled is whether the run was cancelled because of it: false when the failed
+	// write came after every task had ended.
+	ProgressCancelled bool
 }
 
 // Runner runs a graph of tasks.
-type Runner struct{ cfg Config }
+type Runner struct {
+	cfg Config
+	// stop cancels the run from inside, and progressErr is why: the first error the emitter
+	// reported. Both are set and read by the goroutine of Run alone.
+	stop        context.CancelFunc
+	progressErr error
+}
 
 // New returns a Runner. A nil Clock is the system clock.
 func New(cfg Config) *Runner {
@@ -73,6 +85,8 @@ func New(cfg Config) *Runner {
 // goroutine alone, so the order is deterministic. Cancelling ctx cancels the run: the attempts
 // that run are ended (cancel.go) and the tasks that have not started are cancelled.
 func (r *Runner) Run(ctx context.Context, g *Graph) Summary {
+	ctx, r.stop = context.WithCancel(ctx)
+	defer r.stop()
 	began := r.cfg.Clock.Now()
 	steps := g.Steps()
 	tasks := g.Tasks()
@@ -92,6 +106,10 @@ func (r *Runner) Run(ctx context.Context, g *Graph) Summary {
 		byID[t.ID] = t
 		if r.cfg.Opened != nil {
 			before[t.ID] = attemptsBefore(r.cfg.Opened.State.Tasks[t.ID])
+			if r.cfg.Opened.Resumed {
+				// The logs of an attempt that never reached the state are not overwritten.
+				before[t.ID] = max(before[t.ID], attemptsOnDisk(r.cfg.RunDir, t))
+			}
 		}
 		r.emit(&progress.TaskEvent{Step: t.Step, TaskID: t.ID, Frames: t.Frames, State: progress.StateQueued})
 	}
@@ -185,6 +203,9 @@ func (r *Runner) Run(ctx context.Context, g *Graph) Summary {
 		pending = nil
 	}
 	for !g.Done() {
+		if !cancelled && ctx.Err() != nil {
+			cancel() // the user's interrupt, or a progress stream that broke
+		}
 		for !cancelled && running < max(1, r.cfg.Options.Processes) {
 			if len(pending) > 0 {
 				p := pending[0]
@@ -268,7 +289,15 @@ func (r *Runner) Run(ctx context.Context, g *Graph) Summary {
 	duration := r.cfg.Clock.Now().Sub(began)
 	ms := duration.Milliseconds()
 	r.emit(&progress.RunEvent{State: state, Counts: &counts, DurationMS: &ms, ExitCode: &exit})
-	return Summary{ExitCode: exit, Counts: counts, Duration: duration, StateError: stateErr}
+	// The one line about a broken progress stream comes last, when it is known whether anything
+	// was left to cancel: a write that fails after every task ended cancelled nothing.
+	if r.progressErr != nil && r.cfg.Log != nil {
+		_, _ = io.WriteString(r.cfg.Log, ProgressFailureLine(r.progressErr, cancelled)+"\n")
+	}
+	return Summary{
+		ExitCode: exit, Counts: counts, Duration: duration, StateError: stateErr,
+		ProgressError: r.progressErr, ProgressCancelled: r.progressErr != nil && cancelled,
+	}
 }
 
 // graceOf is the grace period of a task: --grace, else the step's own.
@@ -334,12 +363,30 @@ func (r *Runner) emitStepStates(changes []StepChange) {
 	}
 }
 
-// emit gives an event to the emitter and its line to the run log.
+// emit gives an event to the emitter and its line to the run log. An emitter that can fail (it has
+// an Err method) is asked after each event: the first error cancels the run, as an interrupt
+// does. Run writes the one line about it to the run log when it ends.
 func (r *Runner) emit(e progress.Event) {
 	if r.cfg.Emitter != nil {
 		r.cfg.Emitter.Emit(e)
+		if f, ok := r.cfg.Emitter.(interface{ Err() error }); ok && r.progressErr == nil {
+			if err := f.Err(); err != nil {
+				r.progressErr = err
+				r.stop()
+			}
+		}
 	}
 	if r.cfg.Log != nil {
 		_, _ = io.WriteString(r.cfg.Log, progress.Line(e)+"\n")
 	}
+}
+
+// ProgressFailureLine is the one line that says the progress stream broke, and that the run was
+// cancelled because of it when cancelled is true.
+func ProgressFailureLine(err error, cancelled bool) string {
+	line := fmt.Sprintf("orender-dispatch run: the progress output failed (%v)", err)
+	if cancelled {
+		line += "; the run is cancelled"
+	}
+	return line
 }

@@ -364,7 +364,10 @@ queued ──► skipped                                      (resume: done and 
   for a frame task, and `task` for a pre-step (a step with one task and no parameter), so the path
   is `logs/<step>/frame=<n>/...` or `logs/<step>/task/...`.
 - Attempt numbers continue across a resume (see the resume rule), so a log of an earlier attempt is
-  never overwritten by one of a resume.
+  never overwritten by one of a resume. A resume numbers a task's next attempt past the highest
+  attempt in the state and the highest `attempt-<n>.*` log in the task's log directory, so the
+  partial logs of an attempt that never reached the state (killed with SIGKILL, or the machine
+  died) are kept too; the number it skips is not in the state.
 - The attempt's standard output and error are connected straight to those files. They never pass
   through the runner's own stdout (P-19).
 

@@ -26,6 +26,7 @@ type JSONLines struct {
 	runID string
 	now   func() time.Time
 	seq   int
+	err   error // the first write error: after it nothing more is written
 }
 
 // NewJSONLines returns a JSON Lines emitter over w for the run runID. now stamps each event; nil
@@ -38,9 +39,9 @@ func NewJSONLines(w io.Writer, runID string, now func() time.Time) *JSONLines {
 }
 
 // Emit writes the event as one line, with the fields every event carries: schema, version, seq,
-// time, run_id and kind, then the event's own. A write error is not reported, as in Human: the
-// run's own result does not depend on a progress line. An event that cannot be encoded is
-// dropped without taking a sequence number.
+// time, run_id and kind, then the event's own. A write error is kept (see Err) and nothing is
+// written after it: a consumer that went away must not see a stream with a hole in it. An event
+// that cannot be encoded is dropped without taking a sequence number.
 func (j *JSONLines) Emit(e Event) {
 	body, err := marshal(e)
 	if err != nil || len(body) < 2 || body[0] != '{' {
@@ -48,6 +49,9 @@ func (j *JSONLines) Emit(e Event) {
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if j.err != nil {
+		return
+	}
 	stamp, err := Time(j.now()).MarshalJSON()
 	if err != nil {
 		return
@@ -70,5 +74,16 @@ func (j *JSONLines) Emit(e Event) {
 	}
 	line = append(line, body[1:]...)
 	line = append(line, '\n')
-	_, _ = j.w.Write(line)
+	n, err := j.w.Write(line)
+	if err == nil && n < len(line) {
+		err = io.ErrShortWrite
+	}
+	j.err = err
+}
+
+// Err is the first error a write of an event returned, nil until there is one. It is sticky.
+func (j *JSONLines) Err() error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.err
 }

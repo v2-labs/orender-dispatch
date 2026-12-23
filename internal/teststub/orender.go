@@ -148,6 +148,7 @@ func appendRecord(script Script, args []string, frame, attempt int) error {
 	}
 	record := Record{
 		PID:         os.Getpid(),
+		PPID:        os.Getppid(),
 		Argv:        append([]string{filepath.Base(os.Args[0])}, args...),
 		Cwd:         cwd,
 		Env:         map[string]string{},

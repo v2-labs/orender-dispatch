@@ -45,3 +45,10 @@ func isExecutable(path string) bool {
 func TerminationSignals() []os.Signal {
 	return []os.Signal{syscall.SIGTERM, syscall.SIGINT}
 }
+
+// BrokenPipeSignals returns SIGPIPE. A program that asks to be notified of it is not ended by it
+// when a write to a closed standard output fails: the write returns an error instead, which is
+// how a broken progress stream is told from a run that goes on.
+func BrokenPipeSignals() []os.Signal {
+	return []os.Signal{syscall.SIGPIPE}
+}
