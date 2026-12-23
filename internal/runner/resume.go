@@ -58,6 +58,16 @@ type Opened struct {
 	Resumed bool
 }
 
+// attemptsBefore is the highest attempt number a task has recorded, 0 when it has none. The
+// attempts of a run that resumes it follow that number, and have a retry budget of their own.
+func attemptsBefore(t runstate.TaskState) int {
+	n := 0
+	for _, a := range t.Attempts {
+		n = max(n, a.N)
+	}
+	return n
+}
+
 // OpenState loads the state of an earlier run, decides which tasks are done, and saves the state
 // this run starts from. It changes nothing when it refuses: a state that belongs to another
 // bundle or cannot be read is an error that wraps runstate.ErrIdentity or ErrCorrupt, no state
@@ -96,12 +106,21 @@ func OpenState(in OpenInput) (Opened, error) {
 		}
 	}
 	state := runstate.New(runID, in.Identity)
+	// A task this run does not know (a frame that left the range) keeps its record. A task it
+	// runs again keeps its attempts, which its new ones follow, and loses the outputs it no
+	// longer has.
+	for id, task := range prev.Tasks {
+		state.Tasks[id] = task.Clone()
+	}
 	for _, id := range ids {
 		if slices.Contains(skip, id) {
-			state.Tasks[id] = prev.Tasks[id].Clone()
 			continue
 		}
-		state.Tasks[id] = runstate.TaskState{State: runstate.TaskQueued, Attempts: []runstate.Attempt{}, Outputs: []runstate.Output{}}
+		attempts := []runstate.Attempt{}
+		if have {
+			attempts = append(attempts, prev.Tasks[id].Clone().Attempts...)
+		}
+		state.Tasks[id] = runstate.TaskState{State: runstate.TaskQueued, Attempts: attempts, Outputs: []runstate.Output{}}
 	}
 	if err := in.Store.Save(state); err != nil {
 		return Opened{}, err

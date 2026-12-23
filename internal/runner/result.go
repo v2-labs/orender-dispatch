@@ -63,6 +63,17 @@ type Result struct {
 	Started, Ended time.Time
 }
 
+// Permanent reports a failure that another attempt cannot change: openRender is not there, the
+// launcher's configuration is wrong, or the launcher itself is missing (FR-038). Such a task
+// fails at once, with no retry and no back-off.
+func (r Result) Permanent() bool {
+	switch r.Reason {
+	case ResultOpenRenderNotFound, ResultConfig, ResultLauncherNotFound:
+		return true
+	}
+	return false
+}
+
 // Duration is how long the attempt took.
 func (r Result) Duration() time.Duration { return r.Ended.Sub(r.Started) }
 

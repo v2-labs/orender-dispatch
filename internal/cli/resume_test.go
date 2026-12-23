@@ -222,13 +222,16 @@ func TestARetrySucceedsAndRetriesZeroGivesUpAtOnce(t *testing.T) {
 
 func TestAStateOfAnotherRunIsRefusedBeforeAnythingStarts(t *testing.T) {
 	r := newRunRig(t, "bundle", okScript(), nil)
-	if got := r.cmd(t, "run", r.start(t, "--param", "Frames=1-2", r.dir)...); got.code != 0 {
-		t.Fatalf("exit %d\n%s", got.code, got.stderr)
+	// The stub writes the manifest's outputs, which are in output/, so a run that is to write to
+	// output2/ fails on its missing files (exit 4). It leaves a state of its own all the same.
+	if got := r.cmd(t, "run", r.start(t, "--retries", "0", "--param", "OutputDir=output2", r.dir)...); got.code != 4 {
+		t.Fatalf("exit %d, want 4\n%s", got.code, got.stderr)
 	}
 	rendered := len(r.renders(t))
 	stateBefore, _ := os.ReadFile(r.stateFile())
 
-	// Other parameters: a run of other frames is not this run.
+	// Other parameters: a run with another output directory is not this run. (The frames are
+	// not part of the identity: see TestAWiderOrNarrowerRangeResumesTheSameRun.)
 	got := r.cmd(t, "run", r.start(t, r.dir)...)
 	if got.code != 6 || !strings.Contains(got.stderr, "the parameters") || !strings.Contains(got.stderr, "--restart") {
 		t.Errorf("other parameters: exit %d\n%s", got.code, got.stderr)
@@ -448,5 +451,107 @@ func TestStatusIsRefusedWithoutAStateOrForAnotherBundle(t *testing.T) {
 	}
 	if got := r.cmd(t, "status", "--run-dir", runDir, r.dir); got.code != 0 || !strings.Contains(got.stdout, "Render/frame=1") {
 		t.Errorf("status --run-dir: exit %d\n%s%s", got.code, got.stdout, got.stderr)
+	}
+}
+
+func TestAWiderOrNarrowerRangeResumesTheSameRun(t *testing.T) {
+	r := newRunRig(t, "bundle", okScript(), nil)
+	if got := r.cmd(t, "run", r.start(t, "--param", "Frames=1-2", r.dir)...); got.code != 0 {
+		t.Fatalf("frames 1-2: exit %d\n%s", got.code, got.stderr)
+	}
+	first := r.loadState(t, filepath.Join(r.dir, bundle.RunDir))
+	rendered := len(r.renders(t))
+
+	// Wider: frames 1 and 2 are done and match, frame 3 is new.
+	wider := r.cmd(t, "run", r.start(t, "--param", "Frames=1-3", r.dir)...)
+	if wider.code != 0 || !strings.Contains(wider.stderr, "run resumed") || !strings.Contains(wider.stderr, "run succeeded: 1 succeeded, 0 failed, 0 cancelled, 4 skipped") {
+		t.Fatalf("frames 1-3: exit %d\n%s", wider.code, wider.stderr)
+	}
+	if got := r.renders(t)[rendered:]; !slices.Equal(got, []int{3}) {
+		t.Errorf("the wider run rendered frames %v, want only 3", got)
+	}
+	if state := r.loadState(t, filepath.Join(r.dir, bundle.RunDir)); state.RunID != first.RunID || len(state.Tasks) != 5 {
+		t.Errorf("the wider run is another run, or lost tasks: id %s then %s, %d tasks", first.RunID, state.RunID, len(state.Tasks))
+	}
+
+	// Narrower: only frame 2 is asked for, and nothing is left to do.
+	rendered = len(r.renders(t))
+	narrower := r.cmd(t, "run", r.start(t, "--param", "Frames=2", r.dir)...)
+	if narrower.code != 0 || !strings.Contains(narrower.stderr, "run succeeded: 0 succeeded, 0 failed, 0 cancelled, 3 skipped") {
+		t.Fatalf("frame 2: exit %d\n%s", narrower.code, narrower.stderr)
+	}
+	if got := len(r.renders(t)); got != rendered {
+		t.Errorf("the narrower run rendered %d frames, want none", got-rendered)
+	}
+	if strings.Contains(narrower.stderr, "frame=1") || strings.Contains(narrower.stderr, "frame=3") {
+		t.Errorf("the narrower run says something of the frames that left the range:\n%s", narrower.stderr)
+	}
+	// The record of the frames that left the range stays, and status shows every recorded frame.
+	state := r.loadState(t, filepath.Join(r.dir, bundle.RunDir))
+	for _, id := range []string{"Render/frame=1", "Render/frame=3"} {
+		if task := state.Tasks[id]; task.State != runstate.TaskSucceeded || len(task.Outputs) == 0 {
+			t.Errorf("%s = %+v: its record was not kept", id, task)
+		}
+	}
+	if got := r.cmd(t, "status", r.dir); got.code != 0 || !strings.Contains(got.stdout, "Render/frame=1") || !strings.Contains(got.stdout, "Render/frame=3") {
+		t.Errorf("status: exit %d\n%s", got.code, got.stdout)
+	}
+}
+
+func TestAttemptNumbersContinueOnResumeAndTheEarlierLogsStayAsTheyWere(t *testing.T) {
+	two := 2
+	failing := func(attempt int) teststub.Case {
+		return teststub.Case{Frame: &two, Attempt: attempt, Script: teststub.Script{Exit: 255, Stderr: "failure of start " + string(rune('0'+attempt)) + "\n"}}
+	}
+	script := okScript()
+	script.CounterDir = t.TempDir()
+	script.Cases = []teststub.Case{failing(1), failing(2), failing(3)}
+	r := newRunRig(t, "bundle", script, nil)
+	if got := r.cmd(t, "run", r.start(t, "--retries", "1", r.dir)...); got.code != 4 {
+		t.Fatalf("first run: exit %d\n%s", got.code, got.stderr)
+	}
+	logs := filepath.Join(r.dir, "run", "logs", "Render", "frame=2")
+	kept := map[string][]byte{}
+	for _, name := range []string{"attempt-1.stdout.log", "attempt-1.stderr.log", "attempt-2.stdout.log", "attempt-2.stderr.log"} {
+		data, err := os.ReadFile(filepath.Join(logs, name))
+		if err != nil || (strings.HasSuffix(name, "stderr.log") && len(data) == 0) {
+			t.Fatalf("%s: %q, %v", name, data, err)
+		}
+		kept[name] = data
+	}
+
+	got := r.cmd(t, "resume", r.start(t, "--retries", "1", r.dir)...)
+	if got.code != 0 {
+		t.Fatalf("resume: exit %d\n%s", got.code, got.stderr)
+	}
+	// Start 3 fails and start 4 works: attempts 3 and 4 of the task, with a budget of its own.
+	for _, want := range []string{"attempt 3 of 4", "attempt 4 of 4", "will retry (frame 2, attempt 3"} {
+		if !strings.Contains(got.stderr, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, got.stderr)
+		}
+	}
+	for name, want := range kept {
+		if data, err := os.ReadFile(filepath.Join(logs, name)); err != nil || !bytes.Equal(data, want) {
+			t.Errorf("%s changed on resume: %q, %v, want %q", name, data, err, want)
+		}
+	}
+	for _, name := range []string{"attempt-3.stdout.log", "attempt-3.stderr.log", "attempt-4.stdout.log", "attempt-4.stderr.log"} {
+		if _, err := os.Stat(filepath.Join(logs, name)); err != nil {
+			t.Errorf("the resume did not write %s: %v", name, err)
+		}
+	}
+	if data, _ := os.ReadFile(filepath.Join(logs, "attempt-3.stderr.log")); !strings.Contains(string(data), "failure of start 3") {
+		t.Errorf("attempt-3.stderr.log = %q", data)
+	}
+	task := r.loadState(t, filepath.Join(r.dir, "run")).Tasks["Render/frame=2"]
+	var numbers []int
+	for _, a := range task.Attempts {
+		numbers = append(numbers, a.N)
+	}
+	if task.State != runstate.TaskSucceeded || !slices.Equal(numbers, []int{1, 2, 3, 4}) {
+		t.Errorf("frame 2 = %+v, attempts %v, want 1 to 4", task.State, numbers)
+	}
+	if got := r.cmd(t, "status", r.dir); !strings.Contains(got.stdout, "4 attempts") {
+		t.Errorf("status:\n%s", got.stdout)
 	}
 }

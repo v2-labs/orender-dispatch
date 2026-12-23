@@ -63,7 +63,7 @@ the event's own `version`, as printed by `orender-dispatch schema progress-event
 | `frames` | array of integers (empty for a pre-step) | always |
 | `state` | `queued` \| `started` \| `retried` \| `succeeded` \| `failed` \| `cancelled` \| `skipped` \| `progress` | always |
 | `attempt` | integer ≥ 1 | `started`, `retried`, `succeeded`, `failed`, `cancelled` (once started), `progress` |
-| `max_attempts` | integer ≥ 1 | `started` |
+| `max_attempts` | integer ≥ 1 | `started` (the number of the last attempt this run may make: after a resume that follows attempts 1 to 3 with 2 retries, `attempt` 4 has `max_attempts` 6) |
 | `result` | object, below | `retried`, `succeeded`, `failed`, `cancelled` (once started) |
 | `backoff_ms` | integer | `retried` |
 | `fraction` | number 0 to 1 | `progress` only (reserved, P-14) |

@@ -366,3 +366,64 @@ func TestATaskInItsBackoffDoesNotHoldAProcessSlot(t *testing.T) {
 		t.Errorf("frame 1: %q", got)
 	}
 }
+
+func TestAPermanentFailureIsNeverRetriedAndAnotherOneIs(t *testing.T) {
+	tests := []struct {
+		name      string
+		behaviour behaviour
+		reason    string
+		attempts  int // the attempts of frame 2 with --retries 2
+	}{
+		{"openrender not found", behaviour{exit: 20}, "openrender_not_found", 1},
+		{"a launcher configuration error", behaviour{exit: 3}, "config", 1},
+		{"a launcher usage error", behaviour{exit: 2}, "config", 1},
+		{"the launcher missing", behaviour{notFound: true}, "launcher_not_found", 1},
+		{"a control: exit 255 is retried", behaviour{exit: 22}, "exit_255", 3},
+		{"a control: a signal is retried", behaviour{signal: "SIGKILL"}, "signal", 3},
+		{"a control: a start error is retried", behaviour{startErr: errors.New("fork failed")}, "start_error", 3},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rig := newSchedRig(t, 2, func(spec StartSpec) behaviour {
+				if frameOf(spec) == "2" {
+					return tc.behaviour
+				}
+				return behaviour{}
+			})
+			sum := rig.r.Run(t.Context(), attemptsGraph(t, map[string]string{"Frames": "1-3"}, 3))
+			if sum.ExitCode != ExitTaskFailed || sum.Counts != (progress.Counts{Succeeded: 4, Failed: 1}) {
+				t.Fatalf("summary = %+v", sum)
+			}
+			events := rig.rec.taskEvents("Render/frame=2")
+			if got := count(states(events), progress.StateStarted); got != tc.attempts {
+				t.Errorf("%d attempts, want %d (%q)", got, tc.attempts, states(events))
+			}
+			if got := count(states(events), progress.StateRetried); got != tc.attempts-1 {
+				t.Errorf("%d retried events, want %d (%q)", got, tc.attempts-1, states(events))
+			}
+			final := events[len(events)-1]
+			if final.State != progress.StateFailed || final.Attempt != tc.attempts || final.Result == nil || final.Result.Reason != tc.reason {
+				t.Errorf("final event = %+v, result %+v, want failed on attempt %d for %s", final, final.Result, tc.attempts, tc.reason)
+			}
+			if got := len(rig.r.cfg.Clock.(*stepClock).waits()); got != tc.attempts-1 {
+				t.Errorf("the run waited %d times, want %d: a permanent failure has no back-off", got, tc.attempts-1)
+			}
+		})
+	}
+}
+
+func TestAPermanentFailureStillCancelsItsDependants(t *testing.T) {
+	rig := newSchedRig(t, 2, func(spec StartSpec) behaviour {
+		if slices.Contains(spec.Argv, "shaders") {
+			return behaviour{exit: 20}
+		}
+		return behaviour{}
+	})
+	sum := rig.r.Run(t.Context(), attemptsGraph(t, map[string]string{"Frames": "1-2"}, 3))
+	if sum.ExitCode != ExitTaskFailed || sum.Counts != (progress.Counts{Succeeded: 1, Failed: 1, Cancelled: 2}) {
+		t.Fatalf("summary = %+v", sum)
+	}
+	if got := rig.r.cfg.Clock.(*stepClock).waits(); len(got) != 0 {
+		t.Errorf("waited %v", got)
+	}
+}

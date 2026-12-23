@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/v2-labs/orender-dispatch/internal/progress"
 	"github.com/v2-labs/orender-dispatch/internal/runstate"
@@ -91,7 +92,8 @@ func outputsByArgv(g *Graph) map[string][]string {
 func newStateRig(t *testing.T, processes int, attempts int, behave func(StartSpec) behaviour) *stateRig {
 	t.Helper()
 	g := attemptsGraph(t, map[string]string{"Frames": "1-5:2"}, attempts)
-	byArgv := outputsByArgv(g)
+	// Every frame a test may ask for: a later run may have another range.
+	byArgv := outputsByArgv(attemptsGraph(t, map[string]string{"Frames": "1-9"}, attempts))
 	sr := &stateRig{g: g, store: &memStateStore{}, log: &strings.Builder{}, content: "pass one"}
 	sr.schedRig = newSchedRig(t, processes, func(spec StartSpec) behaviour {
 		b := behaviour{}
@@ -138,6 +140,24 @@ func (sr *stateRig) run(t *testing.T, opened Opened) Summary {
 func (sr *stateRig) freshGraph(t *testing.T, attempts int) {
 	t.Helper()
 	sr.g = attemptsGraph(t, map[string]string{"Frames": "1-5:2"}, attempts)
+}
+
+// framesGraph rebuilds the graph for another run, of the frames the range names.
+func (sr *stateRig) framesGraph(t *testing.T, frames string, attempts int) {
+	t.Helper()
+	sr.g = attemptsGraph(t, map[string]string{"Frames": frames}, attempts)
+}
+
+// launched are the frames the launchers of the rig started, in the order they started (one
+// process runs them one at a time), as numbers in text.
+func (sr *stateRig) launched() []string {
+	var out []string
+	for _, spec := range sr.f.started() {
+		if f := frameOf(spec); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func TestTheStateIsSavedAtTheStartAndAfterEveryAttempt(t *testing.T) {
@@ -477,5 +497,179 @@ func TestARunWithNoStoreKeepsNoState(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(sr.root, "run", runstate.FileName)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a run with no store wrote a state file: %v", err)
+	}
+}
+
+func TestAWiderRangeSkipsWhatMatchesAndQueuesTheNewFrames(t *testing.T) {
+	sr := newStateRig(t, 1, 1, nil)
+	sr.framesGraph(t, "1-3:2", 1) // frames 1 and 3
+	opened, _ := sr.open(t, StateAuto)
+	if sum := sr.run(t, opened); sum.ExitCode != 0 {
+		t.Fatalf("first run: %+v", sum)
+	}
+
+	sr.framesGraph(t, "1-7:2", 1) // frames 1, 3, 5 and 7
+	again, err := sr.open(t, StateAuto)
+	if err != nil || !again.Resumed {
+		t.Fatalf("OpenState = %+v, %v", again, err)
+	}
+	if want := []string{"CompileShaders", "BakeTextures", "Render/frame=1", "Render/frame=3"}; !slices.Equal(again.Skip, want) {
+		t.Errorf("skipped %q, want %q", again.Skip, want)
+	}
+	for _, id := range []string{"Render/frame=5", "Render/frame=7"} {
+		if task, ok := again.State.Tasks[id]; !ok || task.State != runstate.TaskQueued {
+			t.Errorf("%s in the new state = %+v, %v: a frame new to the range is queued", id, task, ok)
+		}
+	}
+	started := len(sr.launched())
+	if sum := sr.run(t, again); sum.ExitCode != 0 || sum.Counts != (progress.Counts{Succeeded: 2, Skipped: 4}) {
+		t.Fatalf("second run: %+v", sum)
+	}
+	if got := sr.launched()[started:]; !slices.Equal(got, []string{"5", "7"}) {
+		t.Errorf("the second run rendered %v, want 5 and 7", got)
+	}
+}
+
+func TestANarrowerRangeRunsOnlyItsFramesAndKeepsTheRecordOfTheOthers(t *testing.T) {
+	sr := newStateRig(t, 1, 1, nil)
+	sr.framesGraph(t, "1-9:2", 1) // frames 1, 3, 5, 7 and 9
+	opened, _ := sr.open(t, StateAuto)
+	if sum := sr.run(t, opened); sum.ExitCode != 0 {
+		t.Fatalf("first run: %+v", sum)
+	}
+	before, _ := sr.store.Load()
+
+	// Frame 3 changed on disk, and frames 1, 7 and 9 are out of the new range.
+	if err := os.WriteFile(filepath.Join(sr.root, "output", "shot.0003.png"), []byte("changed"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sr.framesGraph(t, "3-5:2", 1) // frames 3 and 5
+	again, err := sr.open(t, StateAuto)
+	if err != nil || !again.Resumed {
+		t.Fatalf("OpenState = %+v, %v", again, err)
+	}
+	if want := []string{"CompileShaders", "BakeTextures", "Render/frame=5"}; !slices.Equal(again.Skip, want) {
+		t.Errorf("skipped %q, want %q", again.Skip, want)
+	}
+	gone := []string{"Render/frame=1", "Render/frame=7", "Render/frame=9"}
+	for _, id := range gone {
+		if got := again.State.Tasks[id]; !equalTask(got, before.Tasks[id]) {
+			t.Errorf("%s left the range and its record changed: %+v, was %+v", id, got, before.Tasks[id])
+		}
+	}
+	started := len(sr.launched())
+	sum := sr.run(t, again)
+	if sum.ExitCode != 0 || sum.Counts != (progress.Counts{Succeeded: 1, Skipped: 3}) {
+		t.Fatalf("second run: %+v", sum)
+	}
+	if got := sr.launched()[started:]; !slices.Equal(got, []string{"3"}) {
+		t.Errorf("the second run rendered %v, want only frame 3", got)
+	}
+	final, _ := sr.store.Load()
+	for _, id := range gone {
+		if !equalTask(final.Tasks[id], before.Tasks[id]) {
+			t.Errorf("%s is not as it was after the run: %+v", id, final.Tasks[id])
+		}
+	}
+	if len(final.Tasks) != 7 {
+		t.Errorf("the state holds %d tasks, want the 7 it ever knew", len(final.Tasks))
+	}
+}
+
+func equalTask(a, b runstate.TaskState) bool {
+	return equalState(runstate.State{Tasks: map[string]runstate.TaskState{"t": a}}, runstate.State{Tasks: map[string]runstate.TaskState{"t": b}})
+}
+
+// numbered answers every launcher with a stdout and a stderr of its own, by the order of starts.
+func numbered(c *counter, exitUntil int) func(StartSpec) behaviour {
+	return func(spec StartSpec) behaviour {
+		if frameOf(spec) != "3" {
+			return behaviour{}
+		}
+		n := c.next("3")
+		b := behaviour{stdout: "stdout of start " + string(rune('0'+n)) + "\n", stderr: "stderr of start " + string(rune('0'+n)) + "\n"}
+		if n <= exitUntil {
+			b.exit = 22
+		}
+		return b
+	}
+}
+
+func TestAttemptNumbersContinueOnResumeWithAFreshBudgetAndTheEarlierLogsSurvive(t *testing.T) {
+	var starts counter
+	sr := newStateRig(t, 1, 2, numbered(&starts, 3)) // starts 1 to 3 of frame 3 fail
+	opened, _ := sr.open(t, StateAuto)
+	if sum := sr.run(t, opened); sum.ExitCode != ExitTaskFailed {
+		t.Fatalf("first run: %+v", sum)
+	}
+	logs := filepath.Join(sr.root, "run", "logs", "Render", "frame=3")
+	kept := map[string]string{}
+	for _, n := range []string{"1", "2"} {
+		for _, stream := range []string{"stdout", "stderr"} {
+			name := "attempt-" + n + "." + stream + ".log"
+			data, err := os.ReadFile(filepath.Join(logs, name))
+			if err != nil || len(data) == 0 {
+				t.Fatalf("%s after the first run: %q, %v", name, data, err)
+			}
+			kept[name] = string(data)
+		}
+	}
+	if got, _ := sr.store.Load(); len(got.Tasks["Render/frame=3"].Attempts) != 2 {
+		t.Fatalf("the first run recorded %+v", got.Tasks["Render/frame=3"].Attempts)
+	}
+
+	// The resume: attempts 3 and 4 (start 3 fails, start 4 succeeds), after a fresh back-off of 2s.
+	sr.freshGraph(t, 2)
+	again, err := sr.open(t, StateAuto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task := again.State.Tasks["Render/frame=3"]; task.State != runstate.TaskQueued || len(task.Attempts) != 2 || len(task.Outputs) != 0 {
+		t.Errorf("frame 3 in the state a resume starts from = %+v: its attempts are kept, its outputs are not", task)
+	}
+	waits := len(sr.r.cfg.Clock.(*stepClock).waits())
+	if sum := sr.run(t, again); sum.ExitCode != 0 {
+		t.Fatalf("resume: %+v", sum)
+	}
+	events := sr.rec.taskEvents("Render/frame=3")
+	var started []*progress.TaskEvent
+	for _, e := range events {
+		if e.State == progress.StateStarted {
+			started = append(started, e)
+		}
+	}
+	if len(started) != 4 {
+		t.Fatalf("%d start events over the two runs, want 4", len(started))
+	}
+	started = started[2:] // the recorder holds both runs
+	if started[0].Attempt != 3 || started[1].Attempt != 4 || started[0].MaxAttempts != 4 || started[1].MaxAttempts != 4 ||
+		started[0].Logs.Stdout != "logs/Render/frame=3/attempt-3.stdout.log" {
+		t.Errorf("started events = %+v", started)
+	}
+	if got := sr.r.cfg.Clock.(*stepClock).waits()[waits:]; !slices.Equal(got, []time.Duration{2 * time.Second}) {
+		t.Errorf("the resume waited %v, want a back-off of 2s: the budget is fresh", got)
+	}
+	final, _ := sr.store.Load()
+	task := final.Tasks["Render/frame=3"]
+	var numbers []int
+	for _, a := range task.Attempts {
+		numbers = append(numbers, a.N)
+	}
+	if task.State != runstate.TaskSucceeded || !slices.Equal(numbers, []int{1, 2, 3, 4}) {
+		t.Errorf("frame 3 = %+v, attempts %v, want 1 to 4", task, numbers)
+	}
+	for name, want := range kept {
+		if got, err := os.ReadFile(filepath.Join(logs, name)); err != nil || string(got) != want {
+			t.Errorf("%s changed on resume: %q, %v, want %q", name, got, err, want)
+		}
+	}
+	for _, name := range []string{"attempt-3.stdout.log", "attempt-4.stderr.log"} {
+		if _, err := os.Stat(filepath.Join(logs, name)); err != nil {
+			t.Errorf("the resume did not write %s: %v", name, err)
+		}
+	}
+	// A task that was not redone has no new attempt.
+	if got := final.Tasks["Render/frame=1"]; len(got.Attempts) != 1 {
+		t.Errorf("frame 1 = %+v", got)
 	}
 }

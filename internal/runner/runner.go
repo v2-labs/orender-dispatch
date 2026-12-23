@@ -85,8 +85,14 @@ func (r *Runner) Run(ctx context.Context, g *Graph) Summary {
 		r.emit(&progress.StepEvent{Step: s.Name, State: progress.StateQueued, TasksTotal: s.Tasks})
 	}
 	byID := make(map[string]Task, len(tasks))
+	// before is the highest attempt number an earlier run recorded for a task. This run's
+	// attempts follow it, and the task has its retries again.
+	before := map[string]int{}
 	for _, t := range tasks {
 		byID[t.ID] = t
+		if r.cfg.Opened != nil {
+			before[t.ID] = attemptsBefore(r.cfg.Opened.State.Tasks[t.ID])
+		}
 		r.emit(&progress.TaskEvent{Step: t.Step, TaskID: t.ID, Frames: t.Frames, State: progress.StateQueued})
 	}
 	keep := newKeeper(r.cfg)
@@ -129,7 +135,7 @@ func (r *Runner) Run(ctx context.Context, g *Graph) Summary {
 	}
 	last := map[string]lastAttempt{}
 	start := func(task Task, n int) {
-		r.emit(r.startedEvent(task, n))
+		r.emit(r.startedEvent(task, n, before[task.ID]+task.MaxAttempts))
 		running++
 		wg.Add(1)
 		go func() {
@@ -192,7 +198,7 @@ func (r *Runner) Run(ctx context.Context, g *Graph) Summary {
 			}
 			task := byID[ready[0]]
 			r.emitStepStates(g.Begin(task.ID))
-			start(task, 1)
+			start(task, before[task.ID]+1)
 		}
 		if running == 0 && waiting == 0 {
 			if !cancelled && ctx.Err() != nil {
@@ -209,8 +215,8 @@ func (r *Runner) Run(ctx context.Context, g *Graph) Summary {
 		case f := <-results:
 			running--
 			task := byID[f.id]
-			if f.res.Reason != ResultOK && !f.res.Interrupted && f.n < task.MaxAttempts {
-				wait := Backoff(f.n)
+			if f.res.Reason != ResultOK && !f.res.Interrupted && !f.res.Permanent() && f.n < before[task.ID]+task.MaxAttempts {
+				wait := Backoff(f.n - before[task.ID])
 				ms := wait.Milliseconds()
 				r.emit(&progress.TaskEvent{
 					Step: task.Step, TaskID: task.ID, Frames: task.Frames, State: progress.StateRetried, Attempt: f.n, Result: f.res.Event(), BackoffMS: &ms,
@@ -273,10 +279,10 @@ func (r *Runner) graceOf(task Task) time.Duration {
 	return task.Grace
 }
 
-func (r *Runner) startedEvent(task Task, n int) *progress.TaskEvent {
+func (r *Runner) startedEvent(task Task, n, maxAttempts int) *progress.TaskEvent {
 	stdout, stderr := attemptLogs(task, n)
 	return &progress.TaskEvent{
-		Step: task.Step, TaskID: task.ID, Frames: task.Frames, State: progress.StateStarted, Attempt: n, MaxAttempts: task.MaxAttempts,
+		Step: task.Step, TaskID: task.ID, Frames: task.Frames, State: progress.StateStarted, Attempt: n, MaxAttempts: maxAttempts,
 		Logs: &progress.Logs{Stdout: stdout, Stderr: stderr},
 	}
 }

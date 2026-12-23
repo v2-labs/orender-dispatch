@@ -173,11 +173,13 @@ func NewRunID(r io.Reader) (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
-// notIdentity are the parameters that do not change what a run produces.
-var notIdentity = map[string]bool{"ThreadsPerTask": true, "OpenRenderHome": true}
+// notIdentity are the parameters that are not part of the identity of a run.
+var notIdentity = map[string]bool{"Frames": true, "ThreadsPerTask": true, "OpenRenderHome": true}
 
 // HashParameters is the SHA-256 of the effective parameter values, in hexadecimal. The values of
-// ThreadsPerTask and OpenRenderHome are left out: they do not change the images.
+// Frames, ThreadsPerTask and OpenRenderHome are left out: the frames only say which tasks there
+// are (a run of another range resumes the same state, FR-039), and the other two do not change
+// the images.
 func HashParameters(values map[string]string) string {
 	names := make([]string, 0, len(values))
 	for name := range values {

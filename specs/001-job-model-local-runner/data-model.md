@@ -314,13 +314,17 @@ Rules:
 ```text
 queued ──► started ──► succeeded
               │
-              ├──► retried ──(back-off)──► started      (attempt < MaxAttempts)
-              ├──► failed                               (attempt == MaxAttempts)
+              ├──► retried ──(back-off)──► started      (attempt < MaxAttempts, and the failure is not permanent)
+              ├──► failed                               (attempt == MaxAttempts, or a permanent failure at any attempt)
               └──► cancelled                            (user cancel or run abort)
 queued ──► cancelled                                    (a dependency failed or the run was cancelled)
 queued ──► skipped                                      (resume: done and outputs match)
 ```
 
+- A failure is permanent when its result reason is `openrender_not_found`, `config` or
+  `launcher_not_found` (FR-038): the task fails at once, with no `retried` event and no back-off.
+  Every other reason (a non-zero exit, a missing or empty output, a signal, a timeout,
+  `start_error`) is retried while attempts remain. A cancelled attempt is never retried.
 - A step is `succeeded` when all its tasks succeeded or were skipped.
 - A step is `failed` when any task failed; then its dependants are `cancelled` with the reason
   `dependency-failed`.
@@ -335,7 +339,7 @@ queued ──► skipped                                      (resume: done and 
 | `run_id` | A random 128-bit hexadecimal identifier, made at the first start. |
 | `identity.manifest_sha256` | SHA-256 of `manifest.json` at the first start. |
 | `identity.template_sha256` | SHA-256 of `template.json`. |
-| `identity.parameters_sha256` | SHA-256 of the effective parameter values, excluding `ThreadsPerTask` and `OpenRenderHome`, which do not change the images. |
+| `identity.parameters_sha256` | SHA-256 of the effective parameter values, excluding `Frames`, `ThreadsPerTask` and `OpenRenderHome`. The frames only say which tasks there are, so a run of a wider or narrower range is the same run; the other two do not change the images. |
 | `tasks[id]` | `{state, attempts: [{n, started, ended, outcome, exit_code, signal, reason, stdout_log, stderr_log}], outputs: [{path, size, sha256}]}` |
 
 - The file is written atomically (temporary file, `fsync`, `rename`) after every attempt.
@@ -343,7 +347,14 @@ queued ──► skipped                                      (resume: done and 
   - a run directory whose identity differs from the current bundle's is refused with a reason;
   - a task recorded `succeeded` whose every output still exists with the recorded size and SHA-256
     is `skipped`;
-  - every other task is queued.
+  - every other task of the current range is queued;
+  - a task of the state that is not in the current range (a frame that left it) is not run, and its
+    record is kept in the state as it was;
+  - a task that is queued again keeps its recorded attempts and loses its recorded outputs. Its
+    new attempts are numbered from the highest recorded `n` plus one (4, 5, 6 after 1 to 3), and it
+    has its full retry count again: `max_attempts` of its events is that number plus the retries,
+    and its first back-off is the first of the schedule. `--restart` starts a state of its own, so
+    its numbering starts at 1.
 
 ### Logs (FR-040)
 
@@ -352,6 +363,8 @@ queued ──► skipped                                      (resume: done and 
   output. `<step>` is the step name and `<task>` is the part of the task ID after the step: `frame=<n>`
   for a frame task, and `task` for a pre-step (a step with one task and no parameter), so the path
   is `logs/<step>/frame=<n>/...` or `logs/<step>/task/...`.
+- Attempt numbers continue across a resume (see the resume rule), so a log of an earlier attempt is
+  never overwritten by one of a resume.
 - The attempt's standard output and error are connected straight to those files. They never pass
   through the runner's own stdout (P-19).
 

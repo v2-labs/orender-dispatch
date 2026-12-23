@@ -61,13 +61,27 @@ type Counts struct {
 type RunEvent struct {
 	State      string  `json:"state"`
 	Bundle     string  `json:"bundle,omitempty"`
-	Resumed    bool    `json:"resumed,omitempty"`
+	Resumed    bool    `json:"-"` // written by MarshalJSON, on the started event only
 	Processes  int     `json:"processes,omitempty"`
 	Threads    int     `json:"threads,omitempty"`
 	TasksTotal int     `json:"tasks_total,omitempty"`
 	Counts     *Counts `json:"counts,omitempty"`
 	DurationMS *int64  `json:"duration_ms,omitempty"`
 	ExitCode   *int    `json:"exit_code,omitempty"`
+}
+
+// MarshalJSON writes the event. resumed is a field of the started event, always present there
+// (false included), and of no other (contracts/progress-events.md).
+func (e *RunEvent) MarshalJSON() ([]byte, error) {
+	type plain RunEvent
+	wire := struct {
+		*plain
+		Resumed *bool `json:"resumed,omitempty"`
+	}{plain: (*plain)(e)}
+	if e.State == StateStarted {
+		wire.Resumed = &e.Resumed
+	}
+	return json.Marshal(wire)
 }
 
 // StepEvent is a change of state of a step.

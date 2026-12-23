@@ -109,14 +109,14 @@ Output, on stdout:
 ### `orender-dispatch run [options] <bundle>`
 
 Runs the bundle locally (FR-033 to FR-042). It resumes when the run directory holds a state file
-that belongs to this bundle (FR-039).
+that belongs to this bundle (FR-039). The `Frames` parameter is not part of that identity: a re-run with another range resumes the same state, skips the frames that are done and match, queues the new ones and leaves the record of the frames that left the range as it was.
 
 | Option | Default | Meaning |
 |---|---|---|
 | `--processes <P>` | max(1, floor(cores / T)) | Concurrent `orender` processes (FR-034). |
 | `--threads <T>` | 2, or `ThreadsPerTask` from `parameter_values.json` when set | Threads per process; overrides `--param ThreadsPerTask=N`, which overrides the parameter file. `--threads` and `--param ThreadsPerTask=N` are both user-supplied. Only the value of the bundle's `parameter_values.json` (or the built-in 2) is a default: when it would give P × T above the cores, T degrades to min(its default, cores) with no error. |
 | `--oversubscribe` | off | Allow a user-supplied P × T above the core count. Without it, a P or T the user gave (`--processes`, `--threads` or `--param ThreadsPerTask=N`) whose product exceeds the cores is a usage error (exit 2); defaults never are (A-3). |
-| `--retries <n>` | 2 | Retries after the first attempt (P-2). |
+| `--retries <n>` | 2 | Retries after the first attempt (P-2). A failure with the reason `openrender_not_found`, `config` or `launcher_not_found` is never retried (FR-038). |
 | `--timeout <duration>` | none | Per-attempt timeout, as a Go duration (`45m`, `2h`) (P-2). |
 | `--grace <duration>` | the template's `notifyPeriodInSeconds` | SIGTERM to SIGKILL grace period (P-2). |
 | `--allow-run-program` | off | Permit `Procedural "RunProgram"` for this run (P-2). |

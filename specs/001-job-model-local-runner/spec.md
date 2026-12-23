@@ -512,7 +512,10 @@ separator), and a local run of a bundle addressed through a mapped path.
   frames existing and non-empty. Exit 255, exit 1, death by signal, a timeout, a missing output or
   an empty output MUST be a failure with a reason.
 - **FR-038**: The runner MUST retry a failed task up to the configured count with a back-off, and
-  MUST continue other independent tasks when one task fails permanently.
+  MUST continue other independent tasks when one task fails permanently. A failure that another
+  attempt cannot change, with the result reason `openrender_not_found`, `config` or
+  `launcher_not_found`, MUST fail the task at once, with no retry and no back-off; every other
+  failure is retried.
 - **FR-039**: The runner MUST keep a state file in the bundle's run directory that records each
   task's result, its output files and their checksums.
   - The run directory is `<bundle>/run/` by default and can be overridden with `--run-dir`.

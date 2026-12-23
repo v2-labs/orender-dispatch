@@ -154,7 +154,7 @@ func TestARunIDIs128RandomBitsInHexadecimal(t *testing.T) {
 	}
 }
 
-func TestParametersHashIgnoresThreadsAndHomeAndNothingElse(t *testing.T) {
+func TestParametersHashIgnoresFramesThreadsAndHomeAndNothingElse(t *testing.T) {
 	base := map[string]string{"Frames": "1-9", "ThreadsPerTask": "2", "OpenRenderHome": "auto", "OutputDir": "output"}
 	want := HashParameters(base)
 	if len(want) != 64 {
@@ -165,6 +165,9 @@ func TestParametersHashIgnoresThreadsAndHomeAndNothingElse(t *testing.T) {
 		{"Frames": "1-9", "ThreadsPerTask": "2", "OpenRenderHome": "/opt/openrender", "OutputDir": "output"},
 		{"Frames": "1-9", "OutputDir": "output"},
 		{"OutputDir": "output", "OpenRenderHome": "auto", "Frames": "1-9", "ThreadsPerTask": "2"},
+		// The frames are not the identity: a run of another range is the same run (FR-039).
+		{"Frames": "1-10", "ThreadsPerTask": "2", "OpenRenderHome": "auto", "OutputDir": "output"},
+		{"Frames": "4", "ThreadsPerTask": "2", "OpenRenderHome": "auto", "OutputDir": "output"},
 	}
 	for _, m := range same {
 		if got := HashParameters(m); got != want {
@@ -172,7 +175,6 @@ func TestParametersHashIgnoresThreadsAndHomeAndNothingElse(t *testing.T) {
 		}
 	}
 	different := []map[string]string{
-		{"Frames": "1-10", "ThreadsPerTask": "2", "OpenRenderHome": "auto", "OutputDir": "output"},
 		{"Frames": "1-9", "ThreadsPerTask": "2", "OpenRenderHome": "auto", "OutputDir": "other"},
 		{"Frames": "1-9", "ThreadsPerTask": "2", "OpenRenderHome": "auto", "OutputDir": "output", "Extra": "1"},
 		// A name and a value must not run together.
