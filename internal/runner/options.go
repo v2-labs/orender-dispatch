@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/v2-labs/orender-dispatch/internal/pathmap"
 )
 
 // defaultThreads is the thread count of a task when neither --threads nor ThreadsPerTask says.
@@ -37,6 +39,8 @@ type OptionsInput struct {
 	Restart bool
 	// The three --allow options of run: each permits one kind of flagged code (FR-047).
 	AllowRunProgram, AllowDynamicLoad, AllowNativeCode bool
+	// PathMapping is the rules of --path-mapping, nil for none.
+	PathMapping *pathmap.Rules
 }
 
 // Options are the resolved concurrency and timing of a run. A Grace of zero means each task's
@@ -60,6 +64,9 @@ type Options struct {
 	// flagged code of its bundle: Procedural "RunProgram", Procedural "DynamicLoad", and native
 	// files and Display types that no install list holds.
 	AllowRunProgram, AllowDynamicLoad, AllowNativeCode bool
+	// PathMapping is the rules the run's PATH parameters are mapped with, nil for none. The
+	// runner warns once when any of them is a WINDOWS rule, which never matches.
+	PathMapping *pathmap.Rules
 }
 
 // ResolveOptions applies the rules of data-model.md "Options".
@@ -99,7 +106,7 @@ func ResolveOptions(in OptionsInput) (Options, error) {
 		processes = max(1, in.Cores/threads)
 	}
 	out := Options{Oversubscribe: in.Oversubscribe, Timeout: in.Timeout, Grace: in.Grace, Cores: in.Cores, Retries: in.Retries, RunDir: in.RunDir, Restart: in.Restart,
-		AllowRunProgram: in.AllowRunProgram, AllowDynamicLoad: in.AllowDynamicLoad, AllowNativeCode: in.AllowNativeCode}
+		AllowRunProgram: in.AllowRunProgram, AllowDynamicLoad: in.AllowDynamicLoad, AllowNativeCode: in.AllowNativeCode, PathMapping: in.PathMapping}
 	if processes*threads > in.Cores {
 		switch {
 		case !suppliedByUser:

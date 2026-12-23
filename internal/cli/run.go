@@ -13,6 +13,7 @@ import (
 
 	"github.com/v2-labs/orender-dispatch/internal/bundle"
 	"github.com/v2-labs/orender-dispatch/internal/openrender"
+	"github.com/v2-labs/orender-dispatch/internal/pathmap"
 	"github.com/v2-labs/orender-dispatch/internal/procexec"
 	"github.com/v2-labs/orender-dispatch/internal/runner"
 	"github.com/v2-labs/orender-dispatch/internal/runstate"
@@ -28,6 +29,8 @@ type runOptions struct {
 	retries            int
 	runDir             string
 	restart            bool
+	// pathMapping is --path-mapping, the file of OpenJD pathmapping-1.0 rules ("" for none).
+	pathMapping string
 	// progress is how the run's events are written: human (text on stderr) or json (JSON Lines
 	// on stdout, with the text still on stderr).
 	progress string
@@ -69,6 +72,7 @@ func runLikeCommand(deps Deps, name, summary string, resume bool) command {
 			fs.BoolVar(&o.allowRunProgram, "allow-run-program", false, `allow Procedural "RunProgram" in the bundle's scene`)
 			fs.BoolVar(&o.allowDynamicLoad, "allow-dynamic-load", false, `allow Procedural "DynamicLoad" in the bundle's scene`)
 			fs.BoolVar(&o.allowNativeCode, "allow-native-code", false, "allow native files in the bundle and Display types that the install does not ship")
+			fs.StringVar(&o.pathMapping, "path-mapping", "", "OpenJD pathmapping-1.0 rules file, applied to the PATH parameters the tasks receive")
 			fs.StringVar(&o.runDir, "run-dir", "", "where the state and the logs go (default: <bundle>/run)")
 			if !resume {
 				fs.BoolVar(&o.restart, "restart", false, "discard the saved state of this bundle and start again")
@@ -100,6 +104,10 @@ func (o *runOptions) execute(inv invocation, deps Deps) int {
 	if err != nil {
 		return o.fail(inv, ExitUsage, "%v", err)
 	}
+	rules, err := readPathMapping(o.pathMapping)
+	if err != nil {
+		return o.fail(inv, ExitUsage, "%v", err)
+	}
 	root, err := filepath.Abs(inv.operands[0])
 	if err != nil {
 		return o.fail(inv, ExitInternal, "%v", err)
@@ -120,7 +128,7 @@ func (o *runOptions) execute(inv invocation, deps Deps) int {
 		return bundleFailure(inv, "run", err)
 	}
 	// What the bundle holds must hold without the command line.
-	own := runner.ParamInput{Job: loaded.Job, File: loaded.Values, BundleRoot: root}
+	own := runner.ParamInput{Job: loaded.Job, File: loaded.Values, BundleRoot: root, Mapper: runner.NewRulesMapper(rules)}
 	bundled, err := runner.NewParams(own)
 	if err != nil {
 		return o.fail(inv, ExitInvalid, "the bundle's parameter values: %v", err)
@@ -143,6 +151,7 @@ func (o *runOptions) execute(inv invocation, deps Deps) int {
 		Oversubscribe: o.oversubscribe, Retries: o.retries, RunDir: o.runDir, Restart: o.restart,
 		Timeout: o.timeout, Grace: o.grace, Cores: deps.NumCPU(),
 		AllowRunProgram: o.allowRunProgram, AllowDynamicLoad: o.allowDynamicLoad, AllowNativeCode: o.allowNativeCode,
+		PathMapping: rules,
 	})
 	if err != nil {
 		return o.fail(inv, ExitUsage, "%s", strings.TrimPrefix(err.Error(), runner.ErrUsage.Error()+": "))
@@ -303,6 +312,23 @@ func bundleHashes(root string) (manifest, template string, err error) {
 		hashes = append(hashes, runstate.SHA256Hex(data))
 	}
 	return hashes[0], hashes[1], nil
+}
+
+// readPathMapping reads the rules file of --path-mapping. No file is no rules. A file that
+// cannot be read or holds a rule that is refused is a usage error that names the file.
+func readPathMapping(file string) (*pathmap.Rules, error) {
+	if file == "" {
+		return nil, nil
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, fmt.Errorf("--path-mapping: %w", err)
+	}
+	rules, err := pathmap.Parse(data)
+	if err != nil {
+		return nil, fmt.Errorf("--path-mapping %s: %w", file, err)
+	}
+	return rules, nil
 }
 
 // parseParams reads the --param values, Name=value, into a map.
