@@ -349,17 +349,17 @@ func planPerFrame(opts CollectOptions) (scenePlan, error) {
 		base := filepath.Base(scene)
 		match := numberedName.FindStringSubmatch(base)
 		if match == nil {
-			return scenePlan{}, fmt.Errorf("bundle: %s: a per-frame scene file needs its frame number in its name, as in shot.0001.rib", scene)
+			return scenePlan{}, fmt.Errorf("%w: %s: a per-frame scene file needs its frame number in its name, as in shot.0001.rib", ErrUsage, scene)
 		}
 		frame, err := strconv.Atoi(match[2])
 		if err != nil {
-			return scenePlan{}, fmt.Errorf("bundle: %s: the frame number of the name is too large", scene)
+			return scenePlan{}, fmt.Errorf("%w: %s: the frame number of the name is too large", ErrUsage, scene)
 		}
 		if i == 0 {
 			prefix, suffix, padding = match[1], match[3], len(match[2])
 		}
 		if match[1] != prefix || match[3] != suffix {
-			return scenePlan{}, fmt.Errorf("bundle: %s does not follow the pattern %s<frame>%s of the first scene file", scene, prefix, suffix)
+			return scenePlan{}, fmt.Errorf("%w: %s does not follow the pattern %s<frame>%s of the first scene file", ErrUsage, scene, prefix, suffix)
 		}
 		padding = min(padding, len(match[2]))
 		files = append(files, sceneFile{src: scene, frame: frame, digit: match[2]})
@@ -367,10 +367,10 @@ func planPerFrame(opts CollectOptions) (scenePlan, error) {
 	slices.SortFunc(files, func(a, b sceneFile) int { return a.frame - b.frame })
 	for i, file := range files {
 		if fmt.Sprintf("%0*d", padding, file.frame) != file.digit {
-			return scenePlan{}, fmt.Errorf("bundle: %s: the frame number is not written with a width of %d like the other scene files", file.src, padding)
+			return scenePlan{}, fmt.Errorf("%w: %s: the frame number is not written with a width of %d like the other scene files", ErrUsage, file.src, padding)
 		}
 		if i > 0 && files[i-1].frame == file.frame {
-			return scenePlan{}, fmt.Errorf("bundle: %s and %s are both frame %d", files[i-1].src, file.src, file.frame)
+			return scenePlan{}, fmt.Errorf("%w: %s and %s are both frame %d", ErrUsage, files[i-1].src, file.src, file.frame)
 		}
 	}
 	wanted, err := wantedFrames(opts.Frames, func(frame int) bool {

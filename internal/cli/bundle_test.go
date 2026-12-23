@@ -224,6 +224,16 @@ func TestBundleCollectTakesRepeatableOptions(t *testing.T) {
 	}
 }
 
+// namedScene writes a one-line RIB called name into a temporary directory and returns its path.
+func namedScene(t *testing.T, name string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte("FrameBegin 1\nFrameEnd\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func TestBundleUsageErrorsExitTwo(t *testing.T) {
 	scene := bundleTestdata(t, "scene-per-frame/shot.0001.rib")
 	nonEmpty := t.TempDir()
@@ -249,6 +259,11 @@ func TestBundleUsageErrorsExitTwo(t *testing.T) {
 		{"an empty texture option", []string{"bundle", "collect", "--openrender-version", "1", "--out", out(), "--texture", "a=b", "--texture-option", "", scene}},
 		{"an unknown layout", []string{"bundle", "collect", "--openrender-version", "1", "--out", out(), "--layout", "chunked", scene}},
 		{"a relative shared root", []string{"bundle", "collect", "--openrender-version", "1", "--out", out(), "--shared-root", "mnt", scene}},
+		{"a per-frame scene file with no frame number in its name", []string{"bundle", "collect", "--openrender-version", "1", "--out", out(), bundleTestdata(t, "sequence-no-framebegin/scene.rib")}},
+		{"a scene file that does not follow the first file's pattern", []string{"bundle", "collect", "--openrender-version", "1", "--out", out(), scene, namedScene(t, "other.0002.rib")}},
+		{"a frame number written with another width than the other scene files", []string{"bundle", "collect", "--openrender-version", "1", "--out", out(), scene, namedScene(t, "shot.02.rib")}},
+		{"two scene files that name the same frame", []string{"bundle", "collect", "--openrender-version", "1", "--out", out(), scene, namedScene(t, "shot.0001.rib")}},
+		{"a frame number too large to use", []string{"bundle", "collect", "--openrender-version", "1", "--out", out(), namedScene(t, "shot.99999999999999999999.rib")}},
 		{"a bad frame range", []string{"bundle", "collect", "--openrender-version", "1", "--out", out(), "--frames", "x", scene}},
 	}
 	for _, tc := range tests {

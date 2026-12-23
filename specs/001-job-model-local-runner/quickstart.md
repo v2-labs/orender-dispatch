@@ -27,7 +27,7 @@ B=$(mktemp -d)
 ```bash
 gofmt -l "$W"                                                    # prints nothing
 ~/.claude/bin/cpujob 001-vet go -C "$W" vet -p 4 ./...           # clean
-~/.claude/bin/cpujob 001-test go -C "$W" test -p 4 -race -cover ./...
+~/.claude/bin/cpujob 001-test go -C "$W" test -p 4 -race -cover -timeout 10m ./...
 ```
 
 Expected:
@@ -91,8 +91,8 @@ echo x >> "$B/b1/scene/set.rib"; rm "$B/b1/textures/wood.tex"; touch "$B/b1/scen
 orender-dispatch bundle verify "$B/b1"; echo "exit $?"
 ```
 
-Expected (SC-006): one report naming `changed scene/set.rib`, `missing textures/wood.tex` and
-`unreferenced scene/extra.rib`; exit 3. The fixtures `display-outside` and `absolute-path` (collected the same way, per-frame as their
+Expected (SC-006): one report naming `missing textures/wood.tex`, `changed scene/set.rib` and
+`unreferenced scene/extra.rib`, in that order; exit 3. The fixtures `display-outside` and `absolute-path` (collected the same way, per-frame as their
 directories say) each fail with the rule [contracts/bundle-format.md](contracts/bundle-format.md)
 names. The fixture `sequence-no-framebegin` (`--layout sequence`, with or without `--frames`) stops
 collect with exit 3 and the rule `sequence-without-framebegin` on stderr, and writes no manifest (D4). The fixtures `runprogram` (a sequence RIB with a `RunProgram` procedural) and `native` (a
@@ -129,7 +129,7 @@ These are automated (FR-050). The stub is the test binary itself, reached throug
 schema and the emitters in `internal/progress`:
 
 ```bash
-~/.claude/bin/cpujob 001-stub go -C "$W" test -p 4 -race -v ./internal/runner ./internal/launcher ./internal/cli ./internal/progress ./internal/procexec
+~/.claude/bin/cpujob 001-stub go -C "$W" test -p 4 -race -timeout 10m -v ./internal/runner ./internal/launcher ./internal/cli ./internal/progress ./internal/procexec
 ```
 
 Expected:
@@ -156,6 +156,7 @@ textures that `orender` cannot read, so this uses the end-to-end scene of `inter
 which renders with shipped shaders only; with fewer than 4 cores add `--oversubscribe`):
 
 ```bash
+# needs ORENDERHOME (or --openrender-home) set
 orender-dispatch bundle collect --out "$B/run1" "$W"/internal/e2e/testdata/per-frame/frame.00{01..10}.rib
 orender-dispatch run --progress json --processes 2 --threads 2 "$B/run1" > "$B/events.jsonl" 2> "$B/human.txt"
 orender-dispatch schema progress-events > "$B/schema.json"
@@ -176,7 +177,7 @@ orender-dispatch run --allow-run-program "$B/runprogram"; echo "exit $?"    # no
 # That type is decided at preflight step 4 (A-2), once the install is located, against the install's own
 # *.dsply files: with no openRender the run stops at the lookup with exit 7, before the type is decided
 orender-dispatch run "$B/native"; echo "exit $?"                            # exit 6 with an openRender whose displays lack "mydriver", naming the statement (FR-053); exit 7 without one
-orender-dispatch run --allow-native-code "$B/native"; echo "exit $?"        # not refused: past exit 6 (7 without an openRender)
+orender-dispatch run --allow-native-code "$B/native"; echo "exit $?"        # not refused: past exit 6 (7 without an openRender; with a real one exit 4 after the retries, because it has no "mydriver")
 ```
 
 ## 7. Path mapping on one machine (US7)
@@ -197,16 +198,18 @@ Expected: the launcher's `--bundle` and `--output` arguments in the attempt logs
 Run by hand before the merge, on macOS arm64 and Linux x64:
 
 ```bash
-~/.claude/bin/cpujob 001-e2e go -C "$W" test -p 2 -run TestEndToEnd -v ./internal/e2e
+~/.claude/bin/cpujob 001-e2e go -C "$W" test -p 2 -timeout 10m -run TestEndToEnd -v ./internal/e2e
 ```
 
-The test:
+The test runs two layouts, per-frame and sequence. For each layout it:
 
 1. builds the 10-frame fixture bundle (P-22);
 2. runs it through `orender-dispatch run` at P × T ≤ 4;
 3. renders each frame directly with `orender -t:<T> -f <n>`, then again at a different `-t`, both
    with the launcher's environment;
-4. decodes every image and compares it pixel by pixel.
+4. decodes every image and compares it pixel by pixel;
+5. checks that a worker `.orenderrc` under a fake `ORENDERHOME` changes nothing;
+6. checks that a shipped `Display` type loads from the install's display directory.
 
-Expected: 10 of 10 equal at both thread counts. Without an installation the test is skipped with a
+Expected: 10 of 10 equal at both thread counts, in both layouts, and both checks pass. Without an installation the test is skipped with a
 visible reason.
