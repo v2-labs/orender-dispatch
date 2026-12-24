@@ -422,7 +422,7 @@ func planSequence(opts CollectOptions) (scenePlan, error) {
 		frames, _ = framerange.Parse(opts.Frames)
 		for _, frame := range frames {
 			if !slices.Contains(blocks, frame) {
-				return scenePlan{}, fmt.Errorf("bundle: frame %d has no FrameBegin block in %s", frame, file)
+				return scenePlan{}, fmt.Errorf("%w: frame %d has no FrameBegin block in %s", ErrUsage, frame, file)
 			}
 		}
 	default:
@@ -452,7 +452,7 @@ func wantedFrames(frames string, has func(int) bool, problem string) ([]int, err
 	list, _ := framerange.Parse(frames)
 	for _, frame := range list {
 		if !has(frame) {
-			return nil, fmt.Errorf("bundle: --frames %q asks for frame %d, which %s", frames, frame, problem)
+			return nil, fmt.Errorf("%w: --frames %q asks for frame %d, which %s", ErrUsage, frames, frame, problem)
 		}
 	}
 	return list, nil

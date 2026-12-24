@@ -66,6 +66,8 @@ With `--layout per-frame`, a scene file name the layout cannot use is a usage er
 anything is written: no frame number in the name, a name that does not follow the pattern of the
 first file, a frame number too large to use, a frame number written with another width than the
 other files, or two files for the same frame.
+A `--frames` value that asks for a frame the scene does not hold (no scene file in a per-frame
+scene, no `FrameBegin` block in a sequence) is a usage error too, exit 2.
 
 Three rules stop collect earlier (D4): `output-collision`, `sequence-without-framebegin` and
 `archive-expansion` (the archives of a scene expand to more than 10 million statements). It exits

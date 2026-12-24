@@ -264,6 +264,8 @@ func TestBundleUsageErrorsExitTwo(t *testing.T) {
 		{"a frame number written with another width than the other scene files", []string{"bundle", "collect", "--openrender-version", "1", "--out", out(), scene, namedScene(t, "shot.02.rib")}},
 		{"two scene files that name the same frame", []string{"bundle", "collect", "--openrender-version", "1", "--out", out(), scene, namedScene(t, "shot.0001.rib")}},
 		{"a frame number too large to use", []string{"bundle", "collect", "--openrender-version", "1", "--out", out(), namedScene(t, "shot.99999999999999999999.rib")}},
+		{"a frame range that asks for a frame with no scene file", []string{"bundle", "collect", "--openrender-version", "1", "--out", out(), "--frames", "1-5", scene}},
+		{"a frame range that asks for a frame with no FrameBegin block", []string{"bundle", "collect", "--openrender-version", "1", "--out", out(), "--layout", "sequence", "--frames", "99", bundleTestdata(t, "scene-sequence/scene.rib")}},
 		{"a bad frame range", []string{"bundle", "collect", "--openrender-version", "1", "--out", out(), "--frames", "x", scene}},
 	}
 	for _, tc := range tests {
