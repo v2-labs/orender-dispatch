@@ -41,7 +41,9 @@ func versionCommand(deps Deps) command {
 		maxOperands: 0,
 		run: func(inv invocation) int {
 			if asJSON {
-				if err := json.NewEncoder(inv.streams.Out).Encode(info); err != nil {
+				encoder := json.NewEncoder(inv.streams.Out)
+				encoder.SetEscapeHTML(false) // < > & as they are, like every --json output of the tool
+				if err := encoder.Encode(info); err != nil {
 					fmt.Fprintf(inv.streams.Err, "%s version: %v\n", programName, err)
 					return ExitInternal
 				}

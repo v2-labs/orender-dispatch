@@ -54,7 +54,7 @@ it understands, and writes `manifest.json`, `template.json` and `parameter_value
 | `--shader-format rslo\|slo` | `rslo` | The pre-step's object format. |
 | `--texture <in>=<out>[,mode=...]` | none, repeatable | Add a texture bake job (`otexmake` pre-step). |
 | `--texture-option <opt>` | none, repeatable | An `otexmake` argument, appended in order to the `options` of every `--texture` entry (FR-054). Requires at least one `--texture` (else exit 2); an empty option is exit 2. |
-| `--openrender-version <v>` | probed | The manifest's version (P-18). |
+| `--openrender-version <v>` | probed | The manifest's version (P-18): any word with no space or control character, such as `1.4.0`, `1.4.0-nightly.20261224` or `1.4.0-dev.0.18`. |
 | `--openrender-home <dir>` | lookup | As for `launch`. |
 | `--threads <n>` | 2 | The template default of `ThreadsPerTask`. |
 | `--name <job name>` | the first RIB's base name | The template's `name`. |

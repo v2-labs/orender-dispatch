@@ -8,14 +8,21 @@ import (
 	"github.com/v2-labs/orender-dispatch/internal/openrender"
 )
 
-// textureModeFlags are the flags of otexmake for the manifest's texture modes (research R13:
-// `otexmake [-shadow|-envlatl|-envcube] [options] <in> <out>`). The mode texture is otexmake's
-// default and takes none.
-var textureModeFlags = map[string]string{
-	bundle.ModeTexture:    "",
-	bundle.ModeShadow:     "-shadow",
-	bundle.ModeEnvLatLong: "-envlatl",
-	bundle.ModeEnvCube:    "-envcube",
+// textureModeFlag is the flag of otexmake for a manifest texture mode (research R13:
+// `otexmake [-shadow|-envlatl|-envcube] [options] <in> <out>`), and whether the mode is known. The
+// mode texture is otexmake's default and takes none.
+func textureModeFlag(mode string) (flag string, known bool) {
+	switch mode {
+	case bundle.ModeTexture:
+		return "", true
+	case bundle.ModeShadow:
+		return "-shadow", true
+	case bundle.ModeEnvLatLong:
+		return "-envlatl", true
+	case bundle.ModeEnvCube:
+		return "-envcube", true
+	}
+	return "", false
 }
 
 // prestepCommands are the oshader or otexmake runs of a pre-step mode, one for each manifest entry,
@@ -36,7 +43,7 @@ func prestepCommands(req Request, m bundle.Manifest, install openrender.Install)
 		}
 	case ModeTextures:
 		for _, job := range m.Presteps.Textures {
-			flag, known := textureModeFlags[job.Mode]
+			flag, known := textureModeFlag(job.Mode)
 			if !known {
 				return nil, &ConfigError{Message: fmt.Sprintf("the texture %s has the mode %q, which otexmake has no flag for", job.Input, job.Mode)}
 			}

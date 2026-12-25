@@ -59,7 +59,7 @@ A JSON object. Unknown fields are an error on read. Example (`per-frame` layout,
 {
   "format": "orender-dispatch.manifest",
   "version": "1.0.0",
-  "openrender_version": "1.0.0-dev",
+  "openrender_version": "1.4.0",
   "scene": { "layout": "per-frame", "pattern": "scene/shot.####.rib", "padding": 4 },
   "frames": "1-2",
   "outputs": {

@@ -201,7 +201,14 @@ func (e *WarningEvent) MarshalJSON() ([]byte, error) {
 	return marshal(c)
 }
 
-func (*RunEvent) Kind() string     { return KindRun }
-func (*StepEvent) Kind() string    { return KindStep }
-func (*TaskEvent) Kind() string    { return KindTask }
+// Kind is the event's kind on the wire: KindRun.
+func (*RunEvent) Kind() string { return KindRun }
+
+// Kind is the event's kind on the wire: KindStep.
+func (*StepEvent) Kind() string { return KindStep }
+
+// Kind is the event's kind on the wire: KindTask.
+func (*TaskEvent) Kind() string { return KindTask }
+
+// Kind is the event's kind on the wire: KindWarning.
 func (*WarningEvent) Kind() string { return KindWarning }

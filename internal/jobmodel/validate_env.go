@@ -35,7 +35,9 @@ var (
 
 // builtinSingleValueAttributes are the attributes of section 3.3 whose allOf holds at most one
 // value.
-var builtinSingleValueAttributes = []string{"attr.worker.os.family", "attr.worker.cpu.arch"}
+func builtinSingleValueAttributes() []string {
+	return []string{"attr.worker.os.family", "attr.worker.cpu.arch"}
+}
 
 // environments checks the job and step environments farm adapters add (sections 1.1 item 7, 3
 // item 5 and 4). Job environment names are unique among the job environments. Step environment
@@ -188,7 +190,7 @@ func (v *validator) attribute(path string, attribute AttributeRequirement, seen 
 			}
 		}
 	}
-	for _, builtin := range builtinSingleValueAttributes {
+	for _, builtin := range builtinSingleValueAttributes() {
 		if strings.EqualFold(attribute.Name, builtin) && len(attribute.AllOf) > 1 {
 			v.add(path+".allOf", RuleHostRequirement, "%s takes at most one allOf value, found %d", builtin, len(attribute.AllOf))
 		}

@@ -42,6 +42,7 @@ func (e *RefusedError) Error() string {
 	return b.String()
 }
 
+// Unwrap returns ErrRefused, so that errors.Is(err, ErrRefused) holds for a RefusedError.
 func (e *RefusedError) Unwrap() error { return ErrRefused }
 
 // refusedOrNil is the error of a list of refusals: none when it is empty.

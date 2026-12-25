@@ -77,12 +77,16 @@ Use the hand-made fixture scene (`internal/bundle/testdata/scene-per-frame/`: th
 a shared archive, a texture, one shader source):
 
 ```bash
-orender-dispatch bundle collect --openrender-version 1.0.0-dev --out "$B/b1" \
+orender-dispatch bundle collect --openrender-version 1.4.0 --out "$B/b1" \
   --shader "$W/internal/bundle/testdata/scene-per-frame/wood.sl" \
   "$W"/internal/bundle/testdata/scene-per-frame/shot.000{1,2,3}.rib
 orender-dispatch bundle verify "$B/b1"        # exit 0
 orender-dispatch bundle show --json "$B/b1"   # frames "1-3", layout per-frame, one shader pre-step
 ```
+
+`--openrender-version` takes the version as `orender -v` prints it: `1.4.0` (a release),
+`1.4.0-nightly.20261224` (a nightly) or `1.4.0-dev.0.18` (a development build). The tool never
+parses it; the run compares it to the installed version by equality.
 
 Seed three faults and verify again:
 
@@ -101,7 +105,7 @@ show their flags (FR-047, FR-053):
 
 ```bash
 for f in runprogram native; do
-  orender-dispatch bundle collect --openrender-version 1.0.0-dev --layout sequence --out "$B/$f" \
+  orender-dispatch bundle collect --openrender-version 1.4.0 --layout sequence --out "$B/$f" \
     "$W/internal/bundle/testdata/$f/scene.rib"
   orender-dispatch bundle verify "$B/$f"; echo "exit $?"        # exit 0, flags shown
 done
@@ -114,7 +118,7 @@ run time).
 Relocation (SC-009): collect a fresh bundle (the faulted `$B/b1` is not reusable), then move it:
 
 ```bash
-orender-dispatch bundle collect --openrender-version 1.0.0-dev --out "$B/b2" \
+orender-dispatch bundle collect --openrender-version 1.4.0 --out "$B/b2" \
   --shader "$W/internal/bundle/testdata/scene-per-frame/wood.sl" \
   "$W"/internal/bundle/testdata/scene-per-frame/shot.000{1,2,3}.rib
 mv "$B/b2" "$B/moved"

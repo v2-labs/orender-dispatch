@@ -10,13 +10,17 @@ import (
 	"github.com/v2-labs/orender-dispatch/internal/openrender"
 )
 
-// removedVariables are the variables the launcher takes out of the environment of the tools it
-// starts (contracts/launcher.md): the search-path variables an unaware worker may set, which a
-// scene's own %VAR% elements would expand, and the include directories of oshader. ORENDERHOME is
-// taken out too and set again to the attempt's private directory.
-var removedVariables = []string{
-	"SHADERS", "TEXTURES", "RIBS", "DISPLAYS", "PROCEDURALS", "MODULES", "GEOMETRIES",
-	"SHADERS_INCLUDE", "PPINC", "ORENDERHOME",
+// isRemovedVariable reports whether the launcher takes the variable out of the environment of the
+// tools it starts (contracts/launcher.md): the search-path variables an unaware worker may set,
+// which a scene's own %VAR% elements would expand, and the include directories of oshader.
+// ORENDERHOME is taken out too and set again to the attempt's private directory.
+func isRemovedVariable(name string) bool {
+	switch name {
+	case "SHADERS", "TEXTURES", "RIBS", "DISPLAYS", "PROCEDURALS", "MODULES", "GEOMETRIES",
+		"SHADERS_INCLUDE", "PPINC", "ORENDERHOME":
+		return true
+	}
+	return false
 }
 
 // Command is one tool run of a Plan: an argument vector and the files it must leave behind.
@@ -85,7 +89,7 @@ func checkInstall(install openrender.Install, stat openrender.StatFS) error {
 	if install.Orender == "" {
 		missing = append(missing, "orender")
 	}
-	for _, kind := range searchKinds {
+	for _, kind := range searchKinds() {
 		if len(install.SearchDirs[kind]) == 0 {
 			missing = append(missing, "the "+string(kind)+" directory")
 		}
@@ -105,9 +109,11 @@ func checkInstall(install openrender.Install, stat openrender.StatFS) error {
 }
 
 // searchKinds are the six search paths of the generated .orenderrc, in the order of its lines.
-var searchKinds = []openrender.SearchKind{
-	openrender.SearchShader, openrender.SearchTexture, openrender.SearchArchive,
-	openrender.SearchDisplay, openrender.SearchProcedural, openrender.SearchGeometry,
+func searchKinds() []openrender.SearchKind {
+	return []openrender.SearchKind{
+		openrender.SearchShader, openrender.SearchTexture, openrender.SearchArchive,
+		openrender.SearchDisplay, openrender.SearchProcedural, openrender.SearchGeometry,
+	}
 }
 
 // rcLines is the text of the generated .orenderrc: exactly six Option "searchpath" lines, with the
@@ -122,7 +128,7 @@ func rcLines(install openrender.Install) ([]string, error) {
 		return path, nil
 	}
 	values := map[openrender.SearchKind]string{}
-	for _, kind := range searchKinds {
+	for _, kind := range searchKinds() {
 		path, err := dir(kind)
 		if err != nil {
 			return nil, err
@@ -137,8 +143,8 @@ func rcLines(install openrender.Install) ([]string, error) {
 		openrender.SearchProcedural: values[openrender.SearchProcedural],
 		openrender.SearchGeometry:   values[openrender.SearchGeometry],
 	}
-	lines := make([]string, 0, len(searchKinds))
-	for _, kind := range searchKinds {
+	lines := make([]string, 0, len(searchKinds()))
+	for _, kind := range searchKinds() {
 		lines = append(lines, fmt.Sprintf("Option \"searchpath\" %q [%q]", string(kind), elements[kind]))
 	}
 	return lines, nil
@@ -153,22 +159,13 @@ func scrub(environ []string) (env, removed []string) {
 	env = make([]string, 0, len(environ))
 	for _, entry := range environ {
 		name, _, _ := strings.Cut(entry, "=")
-		if slicesContains(removedVariables, name) {
+		if isRemovedVariable(name) {
 			removed = append(removed, name)
 			continue
 		}
 		env = append(env, entry)
 	}
 	return env, removed
-}
-
-func slicesContains(list []string, name string) bool {
-	for _, item := range list {
-		if item == name {
-			return true
-		}
-	}
-	return false
 }
 
 // renderCommands is the one orender run of a frame. It never passes -P, -s or any other option

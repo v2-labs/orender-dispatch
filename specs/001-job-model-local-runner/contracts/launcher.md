@@ -80,7 +80,10 @@ orender-dispatch launch textures --bundle <dir> --generated <dir> --openrender-h
 7. **Run `orender`** as an argument vector, never through a shell (FR-018).
    - **The private directory.** First create a private directory with
      `os.MkdirTemp("", "orender-dispatch-launch-*")`, under the worker's temporary directory, never
-     in the bundle or shared storage. Write the plan's `.orenderrc` into it (mode 0600).
+     in the bundle or shared storage. Write the plan's `.orenderrc` into it (mode 0600). A failure
+     to create the directory or to write the file (a full disk included) is a permanent
+     configuration failure: exit 3, class `config`, and the runner does not retry it. A failed
+     write by `orender` itself (exit 255) is not this case and is retried.
    - **The log record.** Before starting `orender`, the launcher prints on stderr, one line each:
      its received arguments, the working directory, the argv, the environment changes, and the
      generated file's lines. This is the attempt log's record.

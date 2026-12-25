@@ -84,6 +84,9 @@ type invocation struct {
 	// received are the command's words and arguments as the command line gave them, without the
 	// program name: "launch render --bundle ...".
 	received []string
+	// given are the names of the options the command line set, as flag.Visit reports them: a
+	// default that was typed is told from one that was not.
+	given map[string]bool
 }
 
 // app is the command line: a command table and the streams it writes to.
@@ -175,7 +178,9 @@ func (a *app) runLeaf(path []string, c command, args []string) int {
 		fmt.Fprint(a.streams.Err, commandUsage(path, c, fs))
 		return ExitUsage
 	}
-	return c.run(invocation{streams: a.streams, operands: operands, received: append(append([]string(nil), path[1:]...), args...)})
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	return c.run(invocation{streams: a.streams, operands: operands, received: append(append([]string(nil), path[1:]...), args...), given: given})
 }
 
 func operandProblem(c command, operands []string) string {

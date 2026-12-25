@@ -151,8 +151,13 @@ the test machine therefore cannot make the two differ.
 
 **Facts.** `orender -v` prints `orender - A RenderMan CLI Renderer` on its first line and
 `<project> - Open Rendering Tools <version> (Adheres to the RenderMan Standard)` on its second, then
-exits 0 (`orender.cpp:113-120`, `:632-636`). The version is `OPENRENDER_VERSION_STRING`, SemVer with
-an optional pre-release marker (`src/common/global.h:25-34`, GitHub juvenal/openrender #360).
+exits 0 (`orender.cpp:113-120`, `:632-636`). The version is `OPENRENDER_VERSION_STRING`
+(`src/common/global.h:25-34`, GitHub juvenal/openrender #360). Since openRender's #447 it has three
+shapes: a development build prints `1.4.0-dev.0.18`, a nightly is `X.Y.Z-nightly.YYYYMMDD`
+(`1.4.0-nightly.20261224`) and a release is plain `X.Y.Z` (`1.0.0`, `1.4.0`). The banner line is
+unchanged. This tool treats the version as an opaque word: the `-v` pattern below captures `\S+`,
+the manifest takes any version with no space or control character, and the runner compares by
+equality, so no shape needs code of its own (T174).
 
 **Decision.**
 

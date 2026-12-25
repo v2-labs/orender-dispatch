@@ -170,7 +170,7 @@ The format is specified in [contracts/bundle-format.md](contracts/bundle-format.
 |---|---|---|
 | `format` | string | `orender-dispatch.manifest`. |
 | `version` | string | The manifest format's SemVer, `1.0.0`. |
-| `openrender_version` | string | The version the bundle was written for (P-18). |
+| `openrender_version` | string | The version the bundle was written for (P-18): an opaque word with no space or control character, as `orender -v` prints it (`1.4.0`, `1.4.0-nightly.20261224`, `1.4.0-dev.0.18`). Compared by equality, never parsed. |
 | `scene.layout` | `per-frame` \| `sequence` | FR-021. |
 | `scene.pattern` | string | `per-frame` only: for example `scene/frame.####.rib`, where `#` marks the zero-padded digits. |
 | `scene.padding` | int | `per-frame` only: the count of `#`. |

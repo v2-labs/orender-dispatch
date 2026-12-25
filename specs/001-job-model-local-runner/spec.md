@@ -97,6 +97,9 @@ Move the bundle to another directory and verify again: it still passes with no e
    bundle is checked, **Then** the check fails and names the statement.
 6. **Given** a bundle moved to a different directory, **When** it is verified and run, **Then** it
    behaves identically, because every path inside it is relative to the bundle root.
+7. **Given** a per-frame scene file name the layout cannot use, or a `--frames` value that asks for
+   a frame the scene does not hold, **When** the user collects, **Then** collect exits 2 with a
+   usage error before anything is written.
 
 ---
 
@@ -163,7 +166,9 @@ stub `orender` that exits 0, 1 or 255, omits outputs, hangs or dies by a signal.
    run at once, each with `-t:2`, and `-P` and `-s` are never passed. **Given** no P and no T on a
    machine of C cores, **Then** T is 2 and P is max(1, floor(C/2)); on C = 1 they degrade to P = 1
    and T = 1 with no error. **Given** a P and a T the user supplied whose product exceeds C and no
-   `--oversubscribe`, **Then** the run is refused with a usage error.
+   `--oversubscribe`, **Then** the run is refused with a usage error; **Given** `--param
+   ThreadsPerTask=N` with a product above C, **Then** it is refused the same way, because it is
+   user-supplied like `--threads`.
 3. **Given** an `orender` that exits 0 but wrote no output for one frame, **When** the task ends,
    **Then** the task fails with the reason "missing output" naming the frame and the file.
 4. **Given** an `orender` that exits 255, exits 1, dies by a signal or exceeds the timeout, **When**
@@ -172,7 +177,9 @@ stub `orender` that exits 0, 1 or 255, omits outputs, hangs or dies by a signal.
    receives SIGTERM and, after the grace period, SIGKILL.
 6. **Given** the installed `orender` and a bundle whose manifest names an openRender version,
    **When** the versions differ, **Then** the tool reports the difference as one warning (in the run
-   log and as a progress event) and the run continues.
+   log and as a progress event) and the run continues. **Given** an `orender` whose version cannot
+   be read, **Then** the tool gives one `openrender_version_unreadable` warning and the run
+   continues.
 7. **Given** the 10-frame test bundle (FR-051), **When** it renders through the runner at P times T at
    most 4, **Then** every image equals, pixel by pixel, the same frame rendered directly by
    `orender`, at the same and at a different `-t`.
@@ -205,7 +212,9 @@ resume, and confirm that exactly the unfinished tasks and the changed task are r
 3. **Given** an interrupted run, **When** the run is resumed, **Then** tasks recorded as done with
    output files whose checksums still match are skipped, and every other task is redone.
 4. **Given** a recorded output file that was changed or deleted since the run, **When** the run is
-   resumed, **Then** its task is redone.
+   resumed, **Then** its task is redone. **Given** a re-run with another `--frames` range,
+   **Then** it resumes the same state, and the attempts of a task that is redone are numbered past
+   its earlier ones, with its full retry count again.
 5. **Given** any attempt, **When** it ends, **Then** its standard output and standard error are in
    two separate log files for that attempt, and the run has a run log.
 
@@ -237,6 +246,8 @@ line against the published schema; run without the option and confirm human-read
    **Then** a task's progress is its state transitions only.
 4. **Given** no `--progress` option, **When** the run proceeds, **Then** the output is
    human-readable.
+5. **Given** `--progress json` and a reader of stdout that goes away, **When** the next event is
+   written, **Then** the run is cancelled as an interrupt cancels it and exits with status 5.
 
 ---
 
@@ -263,7 +274,8 @@ must exist before any farm runs a bundle on shared workers.
    vector, never through a shell.
 3. **Given** a bundle that holds a Mach-O or ELF file, a `.so`, `.dylib` or `.dsply` file, or a
    `Display` of a type that is not standard (FR-053), **When** it is collected and verified,
-   **Then** the manifest flags it and `bundle verify` reports it. **When** it is run without
+   **Then** the manifest flags it (a file named `.so` followed by numeric version parts, such as
+   `libfoo.so.1.2`, is flagged by name) and `bundle verify` reports it. **When** it is run without
    `--allow-native-code`, **Then** the run is refused before any process starts, naming the flagged
    files and statements.
 4. **Given** a bundle whose `manifest.json` was edited by hand so that `procedurals` and `native`
@@ -313,7 +325,9 @@ separator), and a local run of a bundle addressed through a mapped path.
 - The run directory already holds state from a different bundle or a changed template: resume
   refuses it, with a reason, rather than skipping tasks.
 - Disk full or output not writable: the task fails with the underlying reason and is retried
-  according to the retry policy.
+  according to the retry policy. A failure to prepare the attempt's private directory or its
+  `.orenderrc` is a permanent configuration failure (launcher exit 3, `config`) and is not
+  retried, while a failed write by `orender` itself (exit 255) is retried.
 - The user cancels while a pre-step runs: no frame task starts, and the run ends as cancelled.
 - A worker's own `$ORENDERHOME/.orenderrc` changes search paths: the launcher ignores it and passes
   the search paths explicitly, so the render is unchanged.
@@ -478,6 +492,10 @@ separator), and a local run of a bundle addressed through a mapped path.
   absolute path as written, and `bundle verify` MUST report it (FR-026).
 - **FR-028**: A mismatch between the installed openRender's version and the manifest's version MUST
   be reported as one warning, in the run log and as a progress event, and the run MUST continue.
+  The version is an opaque word, compared by equality: any shape `orender -v` prints is accepted
+  (`1.4.0`, `1.4.0-nightly.20261224`, `1.4.0-dev.0.18`). When `orender -v` cannot be run or read,
+  the run gives one warning, `openrender_version_unreadable` ("could not read the openRender
+  version: <cause>"), and continues; no mismatch warning is made then.
 
 **Path mapping**
 
@@ -498,6 +516,8 @@ separator), and a local run of a bundle addressed through a mapped path.
   by the machine's core count unless the user overrides it. The default T is 2 threads per process;
   the default P is as many processes as fit under the cap, floor(cores/T) (floor(cores/2) with the
   default T), and at least 1. The user MUST be able to override both. It MUST NOT use `-P` or `-s`.
+  `--param ThreadsPerTask=N` is user-supplied like `--threads`: it is subject to the cap and to
+  `--oversubscribe`, where the bundle's own `ThreadsPerTask` is only a default.
   - The cap is an error (exit 2) only for values the user supplied: P and T both given, or one given
     so that P times T exceeds the cores, unless `--oversubscribe`.
   - A default never errors. P defaults to max(1, floor(cores/T)); when that product would exceed
@@ -524,12 +544,21 @@ separator), and a local run of a bundle addressed through a mapped path.
   - `--restart` discards the state.
   - Resume MUST refuse a run directory that belongs to a different bundle or template, with the
     refused-run exit code.
+  - The `Frames` parameter is not part of the run's identity (nor are `ThreadsPerTask` and
+    `OpenRenderHome`): a re-run with another range resumes the same state, and the record of a
+    frame that left the range is kept as it was.
+  - Attempt numbers continue across a resume, and a task that is queued again has its full retry
+    budget again. A resume numbers a task's next attempt past the highest attempt in the state and
+    past the highest attempt log in the task's log directory, so the logs of an attempt that never
+    reached the state (a SIGKILL, a machine that died) are never overwritten.
 - **FR-040**: The runner MUST write one log file per task attempt, with standard output and standard
   error kept apart, and a run log.
 - **FR-041**: The runner MUST emit human-readable output by default and, with `--progress json`,
   JSON Lines events (run, step and task; queued, started, retried, succeeded, failed, cancelled,
   skipped, and a warning event) with frame numbers, attempts, exit codes and timings. The events MUST go to
-  stdout and the human-readable text to stderr.
+  stdout and the human-readable text to stderr. A progress stream that breaks (the first failed
+  write of an event to stdout, a closed pipe included) MUST cancel the run as an interrupt does and
+  end it with exit status 5; the process is not ended by SIGPIPE.
 - **FR-042**: The event schema MUST be versioned and documented, and each event MUST carry the
   version. A task's progress MUST be its state transitions only.
   - Schema 1.0.0 MUST reserve a task state `progress` (with the attempt and a fraction from 0 to 1),
@@ -543,7 +572,9 @@ separator), and a local run of a bundle addressed through a mapped path.
 
 - **FR-044**: The tool MUST provide subcommands (names fixed at plan, P-7) to create or collect a
   bundle, validate it (template validation and `bundle verify`), show a summary, run it locally,
-  report a run's status, resume a run, and `launch` (the worker-side launcher).
+  report a run's status, resume a run, and `launch` (the worker-side launcher). A per-frame scene
+  file name that the layout cannot use, and a `--frames` value that asks for a frame the scene does
+  not hold, are usage errors (exit 2), reported before anything is written.
 - **FR-045**: Every subcommand except `launch` MUST have human-readable and JSON output (for `run` and
   `resume`, JSON is `--progress json`; for the others, `--json`), documented exit codes (0 for
   success; distinct non-zero codes for a usage error, an invalid bundle and a failed run) and
@@ -595,7 +626,8 @@ separator), and a local run of a bundle addressed through a mapped path.
   `orender` opens a name that contains a directory as written. The rules:
   - The collection step MUST flag in the manifest:
     - every Mach-O or ELF file in the bundle;
-    - every file named `.so`, `.dylib` or `.dsply`;
+    - every file named `.so`, `.dylib` or `.dsply`, or `.so` followed by one or more numeric version
+      parts (`libfoo.so.1`, `libfoo.so.1.2`), compared without regard to case;
     - every `Display` type that is not standard:
       - with an install found, the standard types are those the install ships (its `*.dsply`
         drivers and the names built into `orender`);

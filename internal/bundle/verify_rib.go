@@ -23,14 +23,14 @@ import (
 // refuses: names of 256 bytes or more.
 const maxArchiveNameLength = 256
 
-// makeStatements are the statements that bake a file at render time, which a bundle must not
-// hold (P-11): the pre-steps bake them.
-var makeStatements = map[string]bool{
-	"MakeTexture":             true,
-	"MakeShadow":              true,
-	"MakeLatLongEnvironment":  true,
-	"MakeCubeFaceEnvironment": true,
-	"MakeBrickMap":            true,
+// isMakeStatement reports whether a statement bakes a file at render time, which a bundle must
+// not hold (P-11): the pre-steps bake them.
+func isMakeStatement(name string) bool {
+	switch name {
+	case "MakeTexture", "MakeShadow", "MakeLatLongEnvironment", "MakeCubeFaceEnvironment", "MakeBrickMap":
+		return true
+	}
+	return false
 }
 
 // windowsDrive matches a path that starts with a drive letter.
@@ -364,7 +364,7 @@ func (v *verifier) parse(file string) (*ribFile, error) {
 // statement applies the per-statement rules to one statement of a RIB file.
 func (v *verifier) statement(file string, st rib.Statement) error {
 	text := statementText(st)
-	if makeStatements[st.Name] {
+	if isMakeStatement(st.Name) {
 		v.violate(Violation{Rule: RuleMakeStatement, File: file, Line: st.Line, Statement: text,
 			Message: st.Name + " bakes a file at render time: the pre-steps bake textures, so the bundle must not hold it"})
 	}

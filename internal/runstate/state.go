@@ -173,8 +173,14 @@ func NewRunID(r io.Reader) (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
-// notIdentity are the parameters that are not part of the identity of a run.
-var notIdentity = map[string]bool{"Frames": true, "ThreadsPerTask": true, "OpenRenderHome": true}
+// notIdentity reports whether a parameter is not part of the identity of a run.
+func notIdentity(name string) bool {
+	switch name {
+	case "Frames", "ThreadsPerTask", "OpenRenderHome":
+		return true
+	}
+	return false
+}
 
 // HashParameters is the SHA-256 of the effective parameter values, in hexadecimal. The values of
 // Frames, ThreadsPerTask and OpenRenderHome are left out: the frames only say which tasks there
@@ -183,7 +189,7 @@ var notIdentity = map[string]bool{"Frames": true, "ThreadsPerTask": true, "OpenR
 func HashParameters(values map[string]string) string {
 	names := make([]string, 0, len(values))
 	for name := range values {
-		if !notIdentity[name] {
+		if !notIdentity(name) {
 			names = append(names, name)
 		}
 	}
@@ -219,6 +225,7 @@ func Describe(fsys fs.FS, name string) (Output, error) {
 // IdentityError is a refusal: it lists which parts of the identity differ.
 type IdentityError struct{ Differs []string }
 
+// Error names the parts of the identity that differ.
 func (e *IdentityError) Error() string {
 	return "the saved state belongs to a different run: " + strings.Join(e.Differs, ", ") + " differ"
 }

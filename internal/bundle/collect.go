@@ -33,6 +33,7 @@ type SceneRuleError struct {
 	Message string
 }
 
+// Error names the rule and the message, after the package.
 func (e *SceneRuleError) Error() string { return "bundle: " + e.Rule + ": " + e.Message }
 
 // Is makes a SceneRuleError match ErrSceneRule.

@@ -96,7 +96,16 @@ func (o *runOptions) fail(inv invocation, code int, format string, args ...any) 
 // the identity of its state (exit 7 and 6), then the tasks. No process starts before the last
 // of the refusals, not even orender -v.
 func (o *runOptions) execute(inv invocation, deps Deps) int {
-	// 1. The options, as far as they stand on their own.
+	// 1. The options, as far as they stand on their own. A zero is "not given" to the runner, so a
+	// zero or a negative number that was typed is refused here, naming the option.
+	for _, count := range []struct {
+		name  string
+		value int
+	}{{"processes", o.processes}, {"threads", o.threads}} {
+		if inv.given[count.name] && count.value < 1 {
+			return o.fail(inv, ExitUsage, "--%s must be at least 1, found %d", count.name, count.value)
+		}
+	}
 	if o.progress != progressHuman && o.progress != progressJSON {
 		return o.fail(inv, ExitUsage, "--progress %q: want %s or %s", o.progress, progressHuman, progressJSON)
 	}

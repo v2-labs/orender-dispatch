@@ -23,16 +23,18 @@ type MapperCase struct {
 
 // mapperProbes are the inputs every case runs besides the unmatched ones: paths of both kinds, so
 // that a mapper with a rule has something to map and one without has none.
-var mapperProbes = []string{
-	"/Volumes/render", "/Volumes/render/job/scene", "/Volumes/render/", "/Volumes//render///job",
-	"/mnt/render/job", "/", "/a", "/a/b/c", "relative/x", "/with space/é", "/Volumes/render/shows/a/x",
+func mapperProbes() []string {
+	return []string{
+		"/Volumes/render", "/Volumes/render/job/scene", "/Volumes/render/", "/Volumes//render///job",
+		"/mnt/render/job", "/", "/a", "/a/b/c", "relative/x", "/with space/é", "/Volumes/render/shows/a/x",
+	}
 }
 
 // table is the inputs of a case: the unmatched ones first, then the probes, the empty string
 // excluded (a mapper owes it nothing).
 func table(unmatched []string) []string {
 	var out []string
-	for _, p := range slices.Concat(unmatched, mapperProbes) {
+	for _, p := range slices.Concat(unmatched, mapperProbes()) {
 		if p != "" {
 			out = append(out, p)
 		}

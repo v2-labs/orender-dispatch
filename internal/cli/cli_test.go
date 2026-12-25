@@ -151,6 +151,25 @@ func TestVersionJSONIsOneObject(t *testing.T) {
 	}
 }
 
+func TestVersionJSONWritesHTMLCharactersAsTheyAre(t *testing.T) {
+	// contracts/cli.md: every --json output of the tool writes < > & as they are.
+	const version = "1.0.0+a&b<c>"
+	got := runMain(t, version, "version", "--json")
+	if got.code != 0 || got.err != "" {
+		t.Fatalf("exit code %d, stderr %q", got.code, got.err)
+	}
+	if strings.Count(strings.TrimSpace(got.stdout), "\n") != 0 || !strings.HasSuffix(got.stdout, "\n") {
+		t.Fatalf("not one line:\n%q", got.stdout)
+	}
+	if !strings.Contains(got.stdout, `"version":"1.0.0+a&b<c>"`) {
+		t.Errorf("the characters < > & are not written as they are:\n%s", got.stdout)
+	}
+	var object map[string]string
+	if err := json.Unmarshal([]byte(got.stdout), &object); err != nil || object["version"] != version {
+		t.Errorf("the version reads back as %q (%v), want %q", object["version"], err, version)
+	}
+}
+
 // probe is a command table of fakes that records what reached them.
 type probe struct {
 	json     bool

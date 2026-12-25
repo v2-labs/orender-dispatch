@@ -20,12 +20,19 @@ var stringDeclaration = regexp.MustCompile(`^(?:(?:constant|uniform|varying|vert
 // stringType matches the type of a Declare statement that declares a string.
 var stringType = regexp.MustCompile(`^(?:(?:constant|uniform|varying|vertex|facevarying|facevertex) +)?string(?:\[[0-9]+\])?$`)
 
-// searchDirs maps the kinds of an Option "searchpath" that name files the bundle holds to the
-// directory that holds them. The launcher's generated search paths reach these directories.
-var searchDirs = map[string]string{
-	"shader":  ShadersDir,
-	"texture": TexturesDir,
-	"archive": SceneDir,
+// searchDir maps a kind of an Option "searchpath" that names files the bundle holds to the
+// directory that holds them, and says whether the kind is one of them. The launcher's generated
+// search paths reach these directories.
+func searchDir(kind string) (dir string, known bool) {
+	switch kind {
+	case "shader":
+		return ShadersDir, true
+	case "texture":
+		return TexturesDir, true
+	case "archive":
+		return SceneDir, true
+	}
+	return "", false
 }
 
 // assets copies the files a scene refers to into a bundle under construction and rewrites the
@@ -390,7 +397,7 @@ func (r *ribRewriter) searchPath(st rib.Statement, tok rib.Token) (string, bool)
 	if !isValue {
 		return "", false
 	}
-	dir, known := searchDirs[declaration[strings.LastIndexByte(declaration, ' ')+1:]]
+	dir, known := searchDir(declaration[strings.LastIndexByte(declaration, ' ')+1:])
 	if !known {
 		return "", false
 	}
