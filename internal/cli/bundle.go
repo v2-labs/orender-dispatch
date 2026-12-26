@@ -141,6 +141,12 @@ func collectCommand(deps Deps) command {
 		maxOperands: -1,
 		run: func(inv invocation) int {
 			deps := deps.withDefaults()
+			// A zero is "not given" to bundle.Collect, so a value below 1 that was typed is
+			// refused here, naming the option, as run, resume and launch do.
+			if inv.given["threads"] && opts.Threads < 1 {
+				fmt.Fprintf(inv.streams.Err, "%s bundle collect: --threads must be at least 1, found %d\n", programName, opts.Threads)
+				return ExitUsage
+			}
 			opts.Scenes = inv.operands
 			opts.Textures = textures
 			resolved, err := bundle.ResolveVersion(context.Background(), bundle.VersionRequest{Version: version, Home: home},

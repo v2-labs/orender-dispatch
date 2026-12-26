@@ -23,21 +23,19 @@ func (v packageVar) String() string {
 }
 
 // The two build-time constants of plan A-5: `version` in the command's main.go, the target of
-// `-ldflags -X`, and the //go:embed variable of the progress package. Each is matched by its exact
-// file or directory.
+// `-ldflags -X`, and the //go:embed variable of the progress package. `version` is matched by its
+// exact file and name; the embedded variable by its directory and its //go:embed directive.
 const (
 	versionFile = "cmd/orender-dispatch/main.go"
 	versionName = "version"
 	embedDir    = "internal/progress"
-	embedName   = "schema"
 )
 
 // findPackageVars reports the package-level variables of the files that Constitution III and plan
 // A-5 do not allow: any variable that is not a sentinel error (errors.New), a compiled regular
 // expression (regexp.MustCompile), a blank interface assertion (var _ I = T{}), `version` in
-// cmd/orender-dispatch/main.go, or `schema` in a file of internal/progress that imports embed
-// (the //go:embed variable; the shared helper keeps no comments, so the directive itself is not
-// read). A variable inside a function is not package-level and is never reported.
+// cmd/orender-dispatch/main.go, or a variable of a file of internal/progress that carries a
+// //go:embed directive in its doc comment (the shared helper parses with comments). A variable inside a function is not package-level and is never reported.
 func findPackageVars(files []parsedFile) []packageVar {
 	var found []packageVar
 	for _, f := range files {
@@ -52,7 +50,7 @@ func findPackageVars(files []parsedFile) []packageVar {
 					continue
 				}
 				for i, name := range vs.Names {
-					if why := notAllowedVar(f, vs, i); why != "" {
+					if why := notAllowedVar(f, gen, vs, i); why != "" {
 						found = append(found, packageVar{f.Path, f.Fset.Position(name.Pos()).Line, name.Name, why})
 					}
 				}
@@ -64,14 +62,14 @@ func findPackageVars(files []parsedFile) []packageVar {
 
 // notAllowedVar says why the i-th name of a package-level declaration is not one of the allowed
 // forms, or "" when it is.
-func notAllowedVar(f parsedFile, vs *ast.ValueSpec, i int) string {
+func notAllowedVar(f parsedFile, gen *ast.GenDecl, vs *ast.ValueSpec, i int) string {
 	name := vs.Names[i].Name
 	switch {
 	case name == "_" && vs.Type != nil:
 		return "" // var _ I = T{}: a check at compile time that holds no value
 	case f.Path == versionFile && name == versionName:
 		return ""
-	case path.Dir(f.Path) == embedDir && name == embedName && slices.Contains(f.Imports, "embed"):
+	case path.Dir(f.Path) == embedDir && hasEmbedDirective(gen, vs):
 		return ""
 	case len(vs.Values) == len(vs.Names) && isCallOf(f, vs.Values[i], "errors", "New"):
 		return ""
@@ -80,6 +78,28 @@ func notAllowedVar(f parsedFile, vs *ast.ValueSpec, i int) string {
 	}
 	return "only a sentinel error, a compiled regular expression, a blank interface assertion, version in " +
 		versionFile + " or the embedded schema in " + embedDir + " may be package-level: make a lookup table a function or a switch"
+}
+
+// hasEmbedDirective reports whether a //go:embed directive with at least one pattern is in the
+// doc comment of the declaration: the spec's own, or the statement's when it declares one
+// variable with no parentheses.
+func hasEmbedDirective(gen *ast.GenDecl, vs *ast.ValueSpec) bool {
+	docs := []*ast.CommentGroup{vs.Doc}
+	if !gen.Lparen.IsValid() {
+		docs = append(docs, gen.Doc)
+	}
+	for _, doc := range docs {
+		if doc == nil {
+			continue
+		}
+		for _, c := range doc.List {
+			// The directive is "//go:embed" and a space or tab, then the patterns.
+			if rest, ok := strings.CutPrefix(c.Text, "//go:embed"); ok && (strings.HasPrefix(rest, " ") || strings.HasPrefix(rest, "\t")) && len(strings.Fields(rest)) > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // isCallOf reports whether e is a call of pkg.fn, where pkg is the standard library package of
@@ -176,6 +196,43 @@ func TestThePackageVarScanAllowsOnlyTheTwoBuildTimeConstantsOfA5(t *testing.T) {
 			got := varsIn(t, map[string]string{tc.path: tc.source})
 			if (len(got) > 0) != tc.wantFound {
 				t.Fatalf("found %v, want found = %v", got, tc.wantFound)
+			}
+		})
+	}
+}
+
+// The embedded schema is recognised by its //go:embed directive, which only a scan that keeps
+// comments can see, not by its name or by an import of embed (T176).
+func TestThePackageVarScanReadsTheGoEmbedDirective(t *testing.T) {
+	const progress = "internal/progress/schema.go"
+	const head = "package p\n\nimport _ \"embed\"\n\n"
+	tests := []struct {
+		name      string
+		path      string
+		source    string
+		wantNames []string // the names reported
+	}{
+		{"a directive", progress, head + "//go:embed schema/x.json\nvar schema []byte\n", nil},
+		{"a directive and another name", progress, head + "//go:embed schema/x.json\nvar blob string\n", nil},
+		{"a directive with several patterns", progress, head + "//go:embed a.json b.json\nvar schema []byte\n", nil},
+		{"a directive in a block", progress, head + "var (\n\t//go:embed a.json\n\tschema []byte\n)\n", nil},
+		{"a directive after other comment lines", progress, head + "// The schema.\n//go:embed a.json\nvar schema []byte\n", nil},
+		{"embed imported and no directive", progress, head + "var schema []byte\n", []string{"schema"}},
+		{"embed imported and a comment only", progress, head + "// the schema, embedded\nvar schema []byte\n", []string{"schema"}},
+		{"a comment that is not a directive", progress, head + "// go:embed a.json\nvar schema []byte\n", []string{"schema"}},
+		{"a directive with no pattern", progress, head + "//go:embed\nvar schema []byte\n", []string{"schema"}},
+		{"a directive of another name", progress, head + "//go:generate x\nvar schema []byte\n", []string{"schema"}},
+		{"the directive of another variable", progress, head + "//go:embed a.json\nvar schema []byte\n\nvar second []byte\n", []string{"second"}},
+		{"a directive outside internal/progress", "internal/other/schema.go", head + "//go:embed a.json\nvar schema []byte\n", []string{"schema"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var names []string
+			for _, v := range varsIn(t, map[string]string{tc.path: tc.source}) {
+				names = append(names, v.Name)
+			}
+			if !slices.Equal(names, tc.wantNames) {
+				t.Fatalf("reported %v, want %v", names, tc.wantNames)
 			}
 		})
 	}

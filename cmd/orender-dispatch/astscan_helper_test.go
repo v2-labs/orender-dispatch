@@ -14,7 +14,8 @@ import (
 
 // The shared AST helper of the module's source scans (no shell, no listener, no git). It is the
 // one place that walks the module's files; a scan adds a rule over what it returns, never a
-// walker of its own.
+// walker of its own. Files are parsed with their comments, so a scan can read a directive such as
+// //go:embed.
 
 // parsedFile is one parsed Go file of the module.
 type parsedFile struct {
@@ -58,7 +59,7 @@ func parseModule(root string, includeTests bool) ([]parsedFile, error) {
 			return err
 		}
 		fset := token.NewFileSet()
-		parsed, err := parser.ParseFile(fset, p, nil, parser.SkipObjectResolution)
+		parsed, err := parser.ParseFile(fset, p, nil, parser.SkipObjectResolution|parser.ParseComments)
 		if err != nil {
 			return fmt.Errorf("parsing %s: %w", filepath.ToSlash(rel), err)
 		}

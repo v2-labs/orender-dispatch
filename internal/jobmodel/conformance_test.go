@@ -94,7 +94,9 @@ func TestConformanceWithOpenJD(t *testing.T) {
 	}
 
 	// The mutation case: a template that asks for task chunking is outside the subset. The
-	// validator must refuse it with rule chunking, and openjd, when it is installed, must too.
+	// subset's chunking rule is this tool's own (contracts/template-subset.md), so only the
+	// validator must refuse it, with rule chunking, whether or not openjd is installed: openjd
+	// 0.8.0 accepts the extension, and its answer is not asserted.
 	t.Run("mutation: the TASK_CHUNKING extension", func(t *testing.T) {
 		job := NewRenderJob(teapotSpec(true, true))
 		job.Extensions = []string{"TASK_CHUNKING"}
@@ -107,13 +109,6 @@ func TestConformanceWithOpenJD(t *testing.T) {
 		}
 		if !found {
 			t.Fatalf("Validate did not refuse TASK_CHUNKING with rule chunking: %+v", violations)
-		}
-		if !installed {
-			return
-		}
-		file := writeTemplate(t, job, "chunking.json")
-		if out, code := openjdCheck(t, openjd, file); code == 0 {
-			t.Fatalf("openjd check accepted a template with extensions [TASK_CHUNKING]:\n%s", out)
 		}
 	})
 
