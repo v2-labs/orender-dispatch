@@ -1,0 +1,72 @@
+{
+  "specificationVersion": "jobtemplate-2023-09",
+  "name": "x",
+  "parameterDefinitions": [
+    {
+      "name": "Frames",
+      "type": "STRING",
+      "default": "abc"
+    }
+  ],
+  "steps": [
+    {
+      "name": "Prep",
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "args": [
+              "launch",
+              "shaders"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Render",
+      "dependencies": [
+        {
+          "dependsOn": "Prep"
+        }
+      ],
+      "parameterSpace": {
+        "taskParameterDefinitions": [
+          {
+            "name": "Frame",
+            "type": "INT",
+            "range": "{{Param.Frames}}"
+          },
+          {
+            "name": "Tile",
+            "type": "INT",
+            "range": "1-"
+          },
+          {
+            "name": "Back",
+            "type": "INT",
+            "range": "5-1"
+          },
+          {
+            "name": "Ok",
+            "type": "INT",
+            "range": "1-10:2"
+          }
+        ]
+      },
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "args": [
+              "launch",
+              "render",
+              "--frame",
+              "{{Task.Param.Frame}}"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

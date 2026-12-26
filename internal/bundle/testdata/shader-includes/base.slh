@@ -1,0 +1,2 @@
+/* base header: includes common.slh again, which is a cycle */
+#include "common.slh"

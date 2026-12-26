@@ -1,0 +1,9 @@
+# DynamicLoad fixture: a sequence of one frame whose world is made by a shared object the scene loads.
+FrameBegin 1
+  Display "output/dyn.#3f.tif" "file" "rgba"
+  Format 64 48 1
+  Translate 0 0 5
+  WorldBegin
+    Procedural "DynamicLoad" ["gen.so" "1 2"] [0 1 0 1 0 1]
+  WorldEnd
+FrameEnd

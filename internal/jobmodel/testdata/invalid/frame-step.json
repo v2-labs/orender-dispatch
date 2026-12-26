@@ -1,0 +1,105 @@
+{
+  "specificationVersion": "jobtemplate-2023-09",
+  "name": "x",
+  "parameterDefinitions": [
+    {
+      "name": "Frames",
+      "type": "STRING",
+      "default": "1-10"
+    }
+  ],
+  "steps": [
+    {
+      "name": "Prep",
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "args": [
+              "launch",
+              "shaders"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Tiles",
+      "parameterSpace": {
+        "taskParameterDefinitions": [
+          {
+            "name": "Tile",
+            "type": "INT",
+            "range": "1-2"
+          }
+        ]
+      },
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "args": [
+              "launch",
+              "tiles"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Render",
+      "parameterSpace": {
+        "taskParameterDefinitions": [
+          {
+            "name": "Frame",
+            "type": "INT",
+            "range": "{{Param.Frames}}"
+          }
+        ]
+      },
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "args": [
+              "launch",
+              "render",
+              "--frame",
+              "{{Task.Param.Frame}}"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Render2",
+      "dependencies": [
+        {
+          "dependsOn": "Prep"
+        }
+      ],
+      "parameterSpace": {
+        "taskParameterDefinitions": [
+          {
+            "name": "Frame",
+            "type": "INT",
+            "range": "{{Param.Frames}}"
+          }
+        ]
+      },
+      "script": {
+        "actions": {
+          "onRun": {
+            "command": "orender-dispatch",
+            "args": [
+              "launch",
+              "render",
+              "--frame",
+              "{{Task.Param.Frame}}"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+# Fault: the Display writes outside output/.
+FrameBegin 1
+  Display "/tmp/x.tif" "file" "rgba"
+  Format 64 48 1
+  WorldBegin
+    Sphere 1 -1 1 360
+  WorldEnd
+FrameEnd

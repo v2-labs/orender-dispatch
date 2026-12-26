@@ -1,0 +1,12 @@
+# Per-frame fixture: frame 3 of three. The scene reads its shared set and one texture.
+FrameBegin 3
+  Display "output/shot.#4f.tif" "file" "rgba"
+  Format 64 48 1
+  Projection "perspective" "fov" 40
+  Translate 0 0 5
+  WorldBegin
+    ReadArchive "set.rib"
+    Surface "wood" "string texturename" ["wood.tex"]
+    Sphere 1 -1 1 360
+  WorldEnd
+FrameEnd

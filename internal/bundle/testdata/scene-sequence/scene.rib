@@ -1,0 +1,25 @@
+# Sequence fixture: three frames in one file, each with its own Display.
+FrameBegin 1
+  Display "output/seq.#3f.tif" "file" "rgba"
+  Format 64 48 1
+  Translate 0 0 5
+  WorldBegin
+    ReadArchive "set.rib"
+  WorldEnd
+FrameEnd
+FrameBegin 2
+  Display "output/seq.#3f.tif" "file" "rgba"
+  Format 64 48 1
+  Translate 0 0 5
+  WorldBegin
+    ReadArchive "set.rib"
+  WorldEnd
+FrameEnd
+FrameBegin 3
+  Display "output/seq.#3f.tif" "file" "rgba"
+  Format 64 48 1
+  Translate 0 0 5
+  WorldBegin
+    ReadArchive "set.rib"
+  WorldEnd
+FrameEnd

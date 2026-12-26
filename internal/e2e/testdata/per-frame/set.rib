@@ -1,0 +1,8 @@
+# The shared set of the end-to-end scene: a light and a floor, written for this repository.
+LightSource "distantlight" 1 "from" [-1 1 -1] "to" [0 0 0] "intensity" 1.2
+AttributeBegin
+  Color [0.6 0.6 0.55]
+  Surface "matte"
+  Translate 0 -1 0
+  Polygon "P" [-6 0 -2  6 0 -2  6 0 8  -6 0 8]
+AttributeEnd

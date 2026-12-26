@@ -1,0 +1,222 @@
+# End-to-end scene, sequence layout: ten frames in one file, each with its own Display.
+# The same ten frames as ../per-frame, with the shared set inline. Shipped shaders only.
+FrameBegin 1
+  Display "output/frame.#4f.png" "file" "rgb"
+  Format 64 48 1
+  PixelSamples 2 2
+  Projection "perspective" "fov" 40
+  Translate 0 0 5
+  WorldBegin
+    LightSource "distantlight" 1 "from" [-1 1 -1] "to" [0 0 0] "intensity" 1.2
+    AttributeBegin
+      Color [0.6 0.6 0.55]
+      Surface "matte"
+      Translate 0 -1 0
+      Polygon "P" [-6 0 -2  6 0 -2  6 0 8  -6 0 8]
+    AttributeEnd
+    AttributeBegin
+      Color [0.10 0.34 0.90]
+      Surface "plastic" "float Ks" [0.4] "float roughness" [0.15]
+      Translate -1.80 0 0
+      Sphere 0.7 -0.7 0.7 360
+    AttributeEnd
+  WorldEnd
+FrameEnd
+FrameBegin 2
+  Display "output/frame.#4f.png" "file" "rgb"
+  Format 64 48 1
+  PixelSamples 2 2
+  Projection "perspective" "fov" 40
+  Translate 0 0 5
+  WorldBegin
+    LightSource "distantlight" 1 "from" [-1 1 -1] "to" [0 0 0] "intensity" 1.2
+    AttributeBegin
+      Color [0.6 0.6 0.55]
+      Surface "matte"
+      Translate 0 -1 0
+      Polygon "P" [-6 0 -2  6 0 -2  6 0 8  -6 0 8]
+    AttributeEnd
+    AttributeBegin
+      Color [0.20 0.38 0.80]
+      Surface "plastic" "float Ks" [0.4] "float roughness" [0.15]
+      Translate -1.40 0 0
+      Sphere 0.7 -0.7 0.7 360
+    AttributeEnd
+  WorldEnd
+FrameEnd
+FrameBegin 3
+  Display "output/frame.#4f.png" "file" "rgb"
+  Format 64 48 1
+  PixelSamples 2 2
+  Projection "perspective" "fov" 40
+  Translate 0 0 5
+  WorldBegin
+    LightSource "distantlight" 1 "from" [-1 1 -1] "to" [0 0 0] "intensity" 1.2
+    AttributeBegin
+      Color [0.6 0.6 0.55]
+      Surface "matte"
+      Translate 0 -1 0
+      Polygon "P" [-6 0 -2  6 0 -2  6 0 8  -6 0 8]
+    AttributeEnd
+    AttributeBegin
+      Color [0.30 0.42 0.70]
+      Surface "plastic" "float Ks" [0.4] "float roughness" [0.15]
+      Translate -1.00 0 0
+      Sphere 0.7 -0.7 0.7 360
+    AttributeEnd
+  WorldEnd
+FrameEnd
+FrameBegin 4
+  Display "output/frame.#4f.png" "file" "rgb"
+  Format 64 48 1
+  PixelSamples 2 2
+  Projection "perspective" "fov" 40
+  Translate 0 0 5
+  WorldBegin
+    LightSource "distantlight" 1 "from" [-1 1 -1] "to" [0 0 0] "intensity" 1.2
+    AttributeBegin
+      Color [0.6 0.6 0.55]
+      Surface "matte"
+      Translate 0 -1 0
+      Polygon "P" [-6 0 -2  6 0 -2  6 0 8  -6 0 8]
+    AttributeEnd
+    AttributeBegin
+      Color [0.40 0.46 0.60]
+      Surface "plastic" "float Ks" [0.4] "float roughness" [0.15]
+      Translate -0.60 0 0
+      Sphere 0.7 -0.7 0.7 360
+    AttributeEnd
+  WorldEnd
+FrameEnd
+FrameBegin 5
+  Display "output/frame.#4f.png" "file" "rgb"
+  Format 64 48 1
+  PixelSamples 2 2
+  Projection "perspective" "fov" 40
+  Translate 0 0 5
+  WorldBegin
+    LightSource "distantlight" 1 "from" [-1 1 -1] "to" [0 0 0] "intensity" 1.2
+    AttributeBegin
+      Color [0.6 0.6 0.55]
+      Surface "matte"
+      Translate 0 -1 0
+      Polygon "P" [-6 0 -2  6 0 -2  6 0 8  -6 0 8]
+    AttributeEnd
+    AttributeBegin
+      Color [0.50 0.50 0.50]
+      Surface "plastic" "float Ks" [0.4] "float roughness" [0.15]
+      Translate -0.20 0 0
+      Sphere 0.7 -0.7 0.7 360
+    AttributeEnd
+  WorldEnd
+FrameEnd
+FrameBegin 6
+  Display "output/frame.#4f.png" "file" "rgb"
+  Format 64 48 1
+  PixelSamples 2 2
+  Projection "perspective" "fov" 40
+  Translate 0 0 5
+  WorldBegin
+    LightSource "distantlight" 1 "from" [-1 1 -1] "to" [0 0 0] "intensity" 1.2
+    AttributeBegin
+      Color [0.6 0.6 0.55]
+      Surface "matte"
+      Translate 0 -1 0
+      Polygon "P" [-6 0 -2  6 0 -2  6 0 8  -6 0 8]
+    AttributeEnd
+    AttributeBegin
+      Color [0.60 0.54 0.40]
+      Surface "plastic" "float Ks" [0.4] "float roughness" [0.15]
+      Translate 0.20 0 0
+      Sphere 0.7 -0.7 0.7 360
+    AttributeEnd
+  WorldEnd
+FrameEnd
+FrameBegin 7
+  Display "output/frame.#4f.png" "file" "rgb"
+  Format 64 48 1
+  PixelSamples 2 2
+  Projection "perspective" "fov" 40
+  Translate 0 0 5
+  WorldBegin
+    LightSource "distantlight" 1 "from" [-1 1 -1] "to" [0 0 0] "intensity" 1.2
+    AttributeBegin
+      Color [0.6 0.6 0.55]
+      Surface "matte"
+      Translate 0 -1 0
+      Polygon "P" [-6 0 -2  6 0 -2  6 0 8  -6 0 8]
+    AttributeEnd
+    AttributeBegin
+      Color [0.70 0.58 0.30]
+      Surface "plastic" "float Ks" [0.4] "float roughness" [0.15]
+      Translate 0.60 0 0
+      Sphere 0.7 -0.7 0.7 360
+    AttributeEnd
+  WorldEnd
+FrameEnd
+FrameBegin 8
+  Display "output/frame.#4f.png" "file" "rgb"
+  Format 64 48 1
+  PixelSamples 2 2
+  Projection "perspective" "fov" 40
+  Translate 0 0 5
+  WorldBegin
+    LightSource "distantlight" 1 "from" [-1 1 -1] "to" [0 0 0] "intensity" 1.2
+    AttributeBegin
+      Color [0.6 0.6 0.55]
+      Surface "matte"
+      Translate 0 -1 0
+      Polygon "P" [-6 0 -2  6 0 -2  6 0 8  -6 0 8]
+    AttributeEnd
+    AttributeBegin
+      Color [0.80 0.62 0.20]
+      Surface "plastic" "float Ks" [0.4] "float roughness" [0.15]
+      Translate 1.00 0 0
+      Sphere 0.7 -0.7 0.7 360
+    AttributeEnd
+  WorldEnd
+FrameEnd
+FrameBegin 9
+  Display "output/frame.#4f.png" "file" "rgb"
+  Format 64 48 1
+  PixelSamples 2 2
+  Projection "perspective" "fov" 40
+  Translate 0 0 5
+  WorldBegin
+    LightSource "distantlight" 1 "from" [-1 1 -1] "to" [0 0 0] "intensity" 1.2
+    AttributeBegin
+      Color [0.6 0.6 0.55]
+      Surface "matte"
+      Translate 0 -1 0
+      Polygon "P" [-6 0 -2  6 0 -2  6 0 8  -6 0 8]
+    AttributeEnd
+    AttributeBegin
+      Color [0.90 0.66 0.10]
+      Surface "plastic" "float Ks" [0.4] "float roughness" [0.15]
+      Translate 1.40 0 0
+      Sphere 0.7 -0.7 0.7 360
+    AttributeEnd
+  WorldEnd
+FrameEnd
+FrameBegin 10
+  Display "output/frame.#4f.png" "file" "rgb"
+  Format 64 48 1
+  PixelSamples 2 2
+  Projection "perspective" "fov" 40
+  Translate 0 0 5
+  WorldBegin
+    LightSource "distantlight" 1 "from" [-1 1 -1] "to" [0 0 0] "intensity" 1.2
+    AttributeBegin
+      Color [0.6 0.6 0.55]
+      Surface "matte"
+      Translate 0 -1 0
+      Polygon "P" [-6 0 -2  6 0 -2  6 0 8  -6 0 8]
+    AttributeEnd
+    AttributeBegin
+      Color [1.00 0.70 0.00]
+      Surface "plastic" "float Ks" [0.4] "float roughness" [0.15]
+      Translate 1.80 0 0
+      Sphere 0.7 -0.7 0.7 360
+    AttributeEnd
+  WorldEnd
+FrameEnd

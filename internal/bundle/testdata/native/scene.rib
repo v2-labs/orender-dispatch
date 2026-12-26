@@ -1,0 +1,9 @@
+# Native fixture: a sequence of one frame whose Display type is not one of openRender's standard types.
+FrameBegin 1
+  Display "output/nat.#3f.tif" "mydriver" "rgba"
+  Format 64 48 1
+  Translate 0 0 5
+  WorldBegin
+    Sphere 1 -1 1 360
+  WorldEnd
+FrameEnd
